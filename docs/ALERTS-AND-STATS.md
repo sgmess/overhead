@@ -54,14 +54,38 @@ which the page shows the average of the last week's whole days (counted from
 midnight to midnight, so a day the device was off for part of doesn't pull
 it down), the most in a day and the running total. Every 10 minutes while
 they change, at least hourly, and as the device restarts, the counts and the
-history are saved to a `stats` partition (eight 32 KB slots written in turn,
-to spread the wear), so a restart or an update carries on with the day; a
-day that ended while the device was off is added to the history at the next
-start. A device that has only ever been updated over WiFi has no such
-partition and starts again at each restart. Since v1.0.11 each save also
-holds today's aircraft by type and the book of every type seen (320 at
-most), after the packed aircraft (save version 3); a version 2 save still
-loads, without them.
+history are saved to a `stats` partition, so a restart or an update carries
+on with the day; a day that ended while the device was off is added to the
+history at the next start. A device that has only ever been updated over
+WiFi has no such partition and starts again at each restart.
+
+Each save goes in the sectors just after the one before, going round the
+partition and back to its start, which spreads the wear, and can be any
+size up to a third of it (about 85 KB; the biggest is about 42 KB), so the
+next save never erases the newest. A save is written header last: one cut
+off part way has no header, the one before it loads, and the next save goes
+in the same place. At start-up every sector is looked at for a save, and the
+newest whole one loads. Up to save version 3 the saves were in eight 32 KB
+slots in turn; those start on sectors too, so they still load.
+
+Types are counted the same way, once each, by their ICAO designator, with
+GND, TWR and SERV (airport vehicles and towers) left out. A book keeps every
+type ever seen here (1,024 at most) with the number of days it was seen on
+and the first and last of them, as local dates. The rarest are today's types
+seen here on the fewest days, then the fewest today, so a type seen once a
+day for a week is commoner than one seen fifty times today alone; until the
+book has a week or two behind it, most types are on one day and the list is
+just the fewest today. A type is new when its first day is today, once the
+book is three days old: before that, everything would be. Each of today's
+types also keeps its latest aircraft, its registration (up to 8 characters)
+or else its address, for up to 256 types a day, which the page shows with the rarest, with how many
+more there were, linked to its track on [adsb.fi](https://globe.adsb.fi)'s
+map. The whole book downloads as a CSV (`/api/types.csv`), rarest first
+(the fewest days, then the most lately seen): each type's name, the days it
+was seen on, the first and last, today's count and today's latest aircraft.
+These were added to the saves in v1.0.11 (version 3; 128 types a day
+and 320 in the book at most) and the latest aircraft in version 4; a version 3 save loads without
+them, and a version 2 save without the types at all.
 
 ## The overhead log
 

@@ -267,6 +267,8 @@ static void add_stats(cJSON *json)
         if (name) cJSON_AddStringToObject(t, "name", name);
         cJSON_AddNumberToObject(t, "count", st.rare[k].count);
         cJSON_AddNumberToObject(t, "days", st.rare[k].days);
+        if (st.rare[k].reg[0]) cJSON_AddStringToObject(t, "reg", st.rare[k].reg);
+        if (st.rare[k].hex[0]) cJSON_AddStringToObject(t, "hex", st.rare[k].hex);
         fmt_day(st.rare[k].first, first, sizeof(first));
         cJSON_AddStringToObject(t, "first", first);
         cJSON_AddItemToArray(rare, t);
@@ -876,6 +878,15 @@ static void csv_flush(csv_t *c)
     c->len = 0;
 }
 
+// A row of len bytes; -1 for one cut off by its snprintf(), left out
+static void csv_add(csv_t *c, const char *row, int len)
+{
+    if (len <= 0) return;
+    if (c->len + len > sizeof(c->buf)) csv_flush(c);
+    memcpy(c->buf + c->len, row, len);
+    c->len += len;
+}
+
 // s as a quoted CSV field: quotes doubled
 static void csv_field(char *out, size_t n, const char *s)
 {
@@ -904,10 +915,7 @@ static void csv_row(const pass_t *p, void *ctx)
     char row[200];
     const int len = snprintf(row, sizeof(row), "%s,%s,%s,%s,%s,%d,%.1f\r\n", when, name, reg, type, tname, p->alt_ft,
                              p->dist_nm);
-    if (len <= 0 || len >= (int)sizeof(row)) return;
-    if (c->len + len > sizeof(c->buf)) csv_flush(c);
-    memcpy(c->buf + c->len, row, len);
-    c->len += len;
+    csv_add(c, row, len < (int)sizeof(row) ? len : -1);
 }
 
 // Every pass kept, oldest first, then those overhead now (as far as they
@@ -931,6 +939,48 @@ static esp_err_t on_passes_csv(httpd_req_t *req)
     const int n = !p ? 0 : log.capacity ? passes_active(p, PASSES_MAX) : passes_get(p, PASSES_MAX);
     for (int k = n - 1; k >= 0; k--) csv_row(&p[k], c);
     heap_caps_free(p);
+    csv_flush(c);
+    const esp_err_t err = c->err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : c->err;
+    heap_caps_free(c);
+    return err;
+}
+
+// Every type seen here, the rarest first, as a CSV download
+static esp_err_t on_types_csv(httpd_req_t *req)
+{
+    csv_t *c = heap_caps_calloc(1, sizeof(*c), MALLOC_CAP_SPIRAM);
+    stats_book_t *book = heap_caps_malloc(STATS_BOOK_MAX * sizeof(*book), MALLOC_CAP_SPIRAM);
+    if (!c || !book) {
+        heap_caps_free(c);
+        heap_caps_free(book);
+        return httpd_resp_send_500(req);
+    }
+    c->req = req;
+    httpd_resp_set_type(req, "text/csv");
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"overhead-types.csv\"");
+    static const char HEAD[] =
+        "type,type_name,days_seen,first_seen,last_seen,today,latest_registration,latest_address\r\n";
+    memcpy(c->buf, HEAD, sizeof(HEAD) - 1);
+    c->len = sizeof(HEAD) - 1;
+    const int n = stats_book(book, STATS_BOOK_MAX);
+    for (int k = 0; k < n; k++) {
+        const stats_book_t *b = &book[k];
+        struct tm tm;
+        char first[12], last[12], type[16], tname[96], reg[24];
+        localtime_r(&b->first, &tm);
+        strftime(first, sizeof(first), "%Y-%m-%d", &tm);
+        localtime_r(&b->last, &tm);
+        strftime(last, sizeof(last), "%Y-%m-%d", &tm);
+        csv_field(type, sizeof(type), b->type);
+        const char *tn = type_name(b->type);
+        csv_field(tname, sizeof(tname), tn ? tn : "");
+        csv_field(reg, sizeof(reg), b->reg);
+        char row[220];
+        const int len = snprintf(row, sizeof(row), "%s,%s,%d,%s,%s,%d,%s,%s\r\n", type, tname, b->days, first, last,
+                                 b->today, reg, b->hex);
+        csv_add(c, row, len < (int)sizeof(row) ? len : -1);
+    }
+    heap_caps_free(book);
     csv_flush(c);
     const esp_err_t err = c->err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : c->err;
     heap_caps_free(c);
@@ -1043,6 +1093,7 @@ void web_start(void)
         {.uri = "/api/zones", .method = HTTP_GET, .handler = on_zones},
         {.uri = "/api/passes", .method = HTTP_GET, .handler = on_passes},
         {.uri = "/api/passes.csv", .method = HTTP_GET, .handler = on_passes_csv},
+        {.uri = "/api/types.csv", .method = HTTP_GET, .handler = on_types_csv},
 #if CONFIG_LV_USE_SNAPSHOT
         {.uri = "/api/debug/screen", .method = HTTP_GET, .handler = on_debug_screen},
         {.uri = "/api/debug/settings", .method = HTTP_POST, .handler = on_debug_settings},

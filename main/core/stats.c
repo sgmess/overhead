@@ -27,18 +27,24 @@ static const char *TAG = "stats";
 #define AIRLINE_SLOTS 192
 
 // Kept in flash every SAVE_US while something changed, and as the device
-// restarts, in the next of SLOTS slots each time
+// restarts. Each save goes in the sectors just after the one before, round
+// the partition and back to its start, so the wear is spread, and a save
+// can be any size up to a third of the partition: the next save never
+// erases the newest. Up to version 3 the saves were in eight slots of
+// 32 KB; those start on sectors too, so they still load.
 #define PART_LABEL "stats"
-#define SLOT_SIZE (32 * 1024)
-#define SLOTS 8
+#define PART_SIZE (256 * 1024) // as partitions.csv has it
+#define SECTOR 4096
 #define SAVE_US (10 * 60 * 1000000LL)
 #define SAVE_MAGIC 0x54415453 // "STAT"
-#define SAVE_VERSION 3        // 3: types_t after the packed entries; 2, without, still loads
+#define SAVE_VERSION 4 // 4: the types' latest aircraft, more of them, a bigger book; 3 and 2 (without types) still load
 
 // Aircraft types (ICAO designators, "A388"): today's counts, and every type
 // ever seen with the days it was seen on, for the rarest and the new
-#define TYPE_SLOTS 128
-#define BOOK_N 320
+#define TYPE_SLOTS 256  // a busy day in the south of England fills 128
+#define BOOK_N STATS_BOOK_MAX
+#define TYPE_SLOTS_V3 128 // up to version 3
+#define BOOK_V3 320
 #define BOOK_LEARN_DAYS 3 // a type is only "new" once the book has this many days behind it
 
 // Readings past these are glitches, not records
@@ -57,8 +63,11 @@ typedef struct {
 } seen_t;
 
 typedef struct {
-    char type[4]; // not terminated when four long
+    char type[4];   // not terminated when four long
+    char reg[8];    // the latest one's registration, likewise; "" without one
+    uint32_t addr;  // and its ICAO address + 1; 0 for none (from a version 3 save)
     uint16_t count;
+    uint16_t book;  // its entry in the book + 1; 0 when the book was full
 } type_count_t;
 
 typedef struct {
@@ -73,6 +82,16 @@ typedef struct {
     book_entry_t book[BOOK_N];
     uint16_t book_since; // the day the book began, as day_no(); 0 empty
 } types_t;
+
+// A version 3 save's, to load
+typedef struct {
+    struct {
+        char type[4];
+        uint16_t count;
+    } today[TYPE_SLOTS_V3];
+    book_entry_t book[BOOK_V3];
+    uint16_t book_since;
+} types_v3_t;
 
 typedef struct {
     char icao[4];
@@ -127,11 +146,14 @@ typedef struct {
 // Each entry the address in the top 24 bits, the hour and AIRLINE_BIT below
 static uint32_t *s_packed;
 
-_Static_assert(sizeof(save_hdr_t) + TABLE_FULL * sizeof(uint32_t) + sizeof(types_t) <= SLOT_SIZE,
-               "a save must fit a slot");
+// The sectors a save of n bytes takes
+#define SPAN(n) (((n) + SECTOR - 1) / SECTOR * SECTOR)
+#define SAVE_MAX (sizeof(save_hdr_t) + TABLE_FULL * sizeof(uint32_t) + sizeof(types_t))
+_Static_assert(3 * SPAN(SAVE_MAX) <= PART_SIZE, "the newest save must be safe from the next");
+_Static_assert(sizeof(types_v3_t) <= sizeof(types_t), "a version 3 save's types are read into a types_t");
 
 static uint32_t s_seq;
-static int s_slot = -1;      // the last slot written or loaded
+static size_t s_next;        // where the next save goes: after the last written or loaded
 static bool s_dirty;
 static int64_t s_saved_us;
 
@@ -204,10 +226,12 @@ static bool not_aircraft(const char *type)
     return strncmp(type, "GND", 4) == 0 || strncmp(type, "TWR", 4) == 0 || strncmp(type, "SERV", 4) == 0;
 }
 
-// Count one more aircraft of type today, and the day in the book. With the
-// lock held. True when something changed.
-static bool count_type(const char *type, uint16_t today)
+// Count one more aircraft a of its type today, as the latest of it, and
+// the day in the book; key is its address + 1. With the lock held. True
+// when something changed.
+static bool count_type(const aircraft_t *a, uint32_t key, uint16_t today)
 {
+    const char *type = a->type;
     const size_t len = strlen(type);
     if (!len || len > 4) return false;
     if (not_aircraft(type)) return false;
@@ -219,6 +243,9 @@ static bool count_type(const char *type, uint16_t today)
     }
     if (!c) return false; // full: uncounted
     c->count++;
+    memset(c->reg, 0, sizeof(c->reg));
+    memcpy(c->reg, a->reg, strnlen(a->reg, sizeof(c->reg)));
+    c->addr = key;
     if (c->count > 1) return true; // the book has today already
     if (!s_types->book_since) s_types->book_since = today;
     for (int k = 0; k < BOOK_N; k++) {
@@ -227,6 +254,7 @@ static bool count_type(const char *type, uint16_t today)
             strncpy(b->type, type, 4);
             b->days = 1;
             b->first = b->last = today;
+            c->book = k + 1;
             ESP_LOGI(TAG, "first %s", type);
             return true;
         }
@@ -235,6 +263,7 @@ static bool count_type(const char *type, uint16_t today)
                 b->days++;
                 b->last = today;
             }
+            c->book = k + 1;
             return true;
         }
     }
@@ -277,21 +306,67 @@ static const esp_partition_t *part(void)
     return esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, PART_LABEL);
 }
 
-static uint32_t save_crc(const save_hdr_t *h, const uint32_t *packed, const types_t *types)
+// The types after the packed entries, as each version saved them
+static size_t types_size(uint32_t version)
+{
+    return version >= 4 ? sizeof(types_t) : version == 3 ? sizeof(types_v3_t) : 0;
+}
+
+static size_t save_size(const save_hdr_t *h)
+{
+    return sizeof(*h) + h->n * sizeof(uint32_t) + types_size(h->version);
+}
+
+static uint32_t save_crc(const save_hdr_t *h, const uint32_t *packed, const void *types)
 {
     uint32_t crc = esp_rom_crc32_le(0, (const uint8_t *)&h->today, sizeof(h->today) + sizeof(h->history));
     crc = esp_rom_crc32_le(crc, (const uint8_t *)packed, h->n * sizeof(uint32_t));
-    return h->version >= 3 ? esp_rom_crc32_le(crc, (const uint8_t *)types, sizeof(*types)) : crc;
+    const size_t n = types_size(h->version);
+    return n ? esp_rom_crc32_le(crc, (const uint8_t *)types, n) : crc;
 }
 
-// The types after a slot's packed entries, for a version 3 save
+// Whether a save at at starts with h, a header this version can load
+static bool header_ok(const esp_partition_t *p, size_t at, const save_hdr_t *h)
+{
+    return h->magic == SAVE_MAGIC && h->version >= 2 && h->version <= SAVE_VERSION &&
+           h->sizes == sizeof(today_t) + sizeof(history_t) && h->n <= TABLE_FULL && at + save_size(h) <= p->size;
+}
+
+// The types after a save's packed entries, as they were saved: a version 3
+// save's need upgrade_types() after
 static esp_err_t read_types(const esp_partition_t *p, size_t at, const save_hdr_t *h, types_t *types)
 {
-    if (h->version < 3) {
+    const size_t n = types_size(h->version);
+    if (!n) {
         memset(types, 0, sizeof(*types));
         return ESP_OK;
     }
-    return esp_partition_read(p, at + sizeof(*h) + h->n * sizeof(uint32_t), types, sizeof(*types));
+    return esp_partition_read(p, at + sizeof(*h) + h->n * sizeof(uint32_t), types, n);
+}
+
+// A version 3 save's types, as read into t, as this version's: the book's
+// entries for today's types found again, without their latest aircraft
+static void upgrade_types(types_t *t, uint32_t version)
+{
+    if (version != 3) return;
+    types_v3_t *old = heap_caps_malloc(sizeof(*old), MALLOC_CAP_SPIRAM);
+    if (old) memcpy(old, t, sizeof(*old));
+    memset(t, 0, sizeof(*t));
+    if (!old) return;
+    memcpy(t->book, old->book, sizeof(old->book));
+    t->book_since = old->book_since;
+    for (int k = 0; k < TYPE_SLOTS_V3 && old->today[k].type[0]; k++) {
+        type_count_t *c = &t->today[k];
+        memcpy(c->type, old->today[k].type, sizeof(c->type));
+        c->count = old->today[k].count;
+        for (int b = 0; b < BOOK_V3 && t->book[b].type[0]; b++) {
+            if (memcmp(t->book[b].type, c->type, sizeof(c->type)) == 0) {
+                c->book = b + 1;
+                break;
+            }
+        }
+    }
+    heap_caps_free(old);
 }
 #endif
 
@@ -311,58 +386,59 @@ static void load(const struct tm *tm)
         heap_caps_free(types);
         return;
     }
-    // The newest save that reads back whole: power lost part way through
-    // one leaves the save before it
+    // The newest save that reads back whole, at the start of any sector:
+    // power lost part way through one leaves the save before it
     uint32_t best_seq = 0, top_seq = 0;
-    int best_slot = -1;
-    for (int k = 0; k < SLOTS && (k + 1) * SLOT_SIZE <= (int)p->size; k++) {
-        const size_t at = k * SLOT_SIZE;
-        if (esp_partition_read(p, at, h, sizeof(*h)) != ESP_OK) continue;
-        if (h->magic != SAVE_MAGIC || (h->version != SAVE_VERSION && h->version != 2) ||
-            h->sizes != sizeof(today_t) + sizeof(history_t) || h->n > TABLE_FULL)
-            continue;
+    size_t best_at = 0, best_end = 0;
+    bool found = false;
+    for (size_t at = 0; at + sizeof(*h) <= p->size; at += SECTOR) {
+        if (esp_partition_read(p, at, h, sizeof(*h)) != ESP_OK || !header_ok(p, at, h)) continue;
         if (h->seq > top_seq) top_seq = h->seq;
-        if (best_slot >= 0 && h->seq <= best_seq) continue;
+        if (found && h->seq <= best_seq) continue;
         if (esp_partition_read(p, at + sizeof(*h), s_packed, h->n * sizeof(uint32_t)) != ESP_OK ||
             read_types(p, at, h, types) != ESP_OK || save_crc(h, s_packed, types) != h->crc) {
-            ESP_LOGW(TAG, "save %u in slot %d unreadable", (unsigned)h->seq, k);
+            ESP_LOGW(TAG, "save %u at %u unreadable", (unsigned)h->seq, (unsigned)at);
             continue;
         }
         best_seq = h->seq;
-        best_slot = k;
+        best_at = at;
+        best_end = at + SPAN(save_size(h));
+        found = true;
     }
-    if (best_slot >= 0) {
-        s_seq = top_seq;    // past any unreadable one, so the next save is newest
-        s_slot = best_slot; // the next save goes in the one after
-        const size_t at = best_slot * SLOT_SIZE;
+    if (found) {
+        s_seq = top_seq;     // past any unreadable one, so the next save is newest
+        s_next = best_end;   // and goes after it
         // Again: a later candidate may have been read over it
-        if (esp_partition_read(p, at, h, sizeof(*h)) != ESP_OK ||
-            esp_partition_read(p, at + sizeof(*h), s_packed, h->n * sizeof(uint32_t)) != ESP_OK ||
-            read_types(p, at, h, types) != ESP_OK || save_crc(h, s_packed, types) != h->crc) {
+        if (esp_partition_read(p, best_at, h, sizeof(*h)) != ESP_OK ||
+            esp_partition_read(p, best_at + sizeof(*h), s_packed, h->n * sizeof(uint32_t)) != ESP_OK ||
+            read_types(p, best_at, h, types) != ESP_OK || save_crc(h, s_packed, types) != h->crc) {
             ESP_LOGW(TAG, "saved counts unreadable");
-        } else if (h->year == tm->tm_year && h->yday == tm->tm_yday) {
-            s_history = h->history;
-            s_today = h->today;
-            *s_types = *types;
-            for (uint32_t i = 0; i < h->n; i++) {
-                const uint32_t key = (s_packed[i] >> 8) + 1;
-                seen_t *e = slot(key);
-                e->key = key;
-                e->hour = s_packed[i] & 0x1f;
-                e->airline = (s_packed[i] & AIRLINE_BIT) != 0;
-                e->typed = (s_packed[i] & TYPE_BIT) != 0;
-            }
-            ESP_LOGI(TAG, "%d aircraft so far today, from before the restart", (int)s_today.seen);
         } else {
-            // Another day's: it ended while the device was off. The book
-            // carries on; that day's type counts don't.
-            s_history = h->history;
-            memcpy(s_types->book, types->book, sizeof(types->book));
-            s_types->book_since = types->book_since;
-            struct tm then;
-            localtime_r(&h->today.since, &then);
-            close_day(&h->today, midnight(&then));
-            s_dirty = true;
+            upgrade_types(types, h->version);
+            if (h->year == tm->tm_year && h->yday == tm->tm_yday) {
+                s_history = h->history;
+                s_today = h->today;
+                *s_types = *types;
+                for (uint32_t i = 0; i < h->n; i++) {
+                    const uint32_t key = (s_packed[i] >> 8) + 1;
+                    seen_t *e = slot(key);
+                    e->key = key;
+                    e->hour = s_packed[i] & 0x1f;
+                    e->airline = (s_packed[i] & AIRLINE_BIT) != 0;
+                    e->typed = (s_packed[i] & TYPE_BIT) != 0;
+                }
+                ESP_LOGI(TAG, "%d aircraft so far today, from before the restart", (int)s_today.seen);
+            } else {
+                // Another day's: it ended while the device was off. The book
+                // carries on; that day's type counts don't.
+                s_history = h->history;
+                memcpy(s_types->book, types->book, sizeof(types->book));
+                s_types->book_since = types->book_since;
+                struct tm then;
+                localtime_r(&h->today.since, &then);
+                close_day(&h->today, midnight(&then));
+                s_dirty = true;
+            }
         }
     }
     heap_caps_free(h);
@@ -379,7 +455,7 @@ static SemaphoreHandle_t s_save_lock;
 
 static void save_unlocked(void);
 
-// Write the counts to the next slot
+// Write the counts after the last save
 static void save(void)
 {
     if (!s_save_lock) return;
@@ -393,8 +469,7 @@ static void save_unlocked(void)
 #if CONFIG_SPIRAM_XIP_FROM_PSRAM
     const esp_partition_t *p = part();
     if (!p || !s_packed || !s_types || !s_lock || s_day < 0) return;
-    const int slots = (int)(p->size / SLOT_SIZE) < SLOTS ? (int)(p->size / SLOT_SIZE) : SLOTS;
-    if (slots < 1) return;
+    if (p->size < 3 * SPAN(SAVE_MAX)) return; // the newest wouldn't be safe
     save_hdr_t *h = heap_caps_calloc(1, sizeof(*h), MALLOC_CAP_SPIRAM);
     types_t *types = heap_caps_malloc(sizeof(*types), MALLOC_CAP_SPIRAM);
     if (!h || !types) {
@@ -430,14 +505,19 @@ static void save_unlocked(void)
     h->seq = ++s_seq;
     h->crc = save_crc(h, s_packed, types);
 
-    // The header last: cut off part way, the slot is just missing
-    s_slot = (s_slot + 1) % slots;
-    const size_t at = s_slot * SLOT_SIZE;
-    esp_err_t err = esp_partition_erase_range(p, at, SLOT_SIZE);
+    // After the last save, or back at the start where it won't fit. The
+    // newest is at least a third of the partition back, so it is never
+    // what is erased. The header last: cut off part way, the save is just
+    // missing, and the next goes in the same place.
+    const size_t span = SPAN(save_size(h));
+    const size_t at = s_next + span <= p->size ? s_next : 0;
+    esp_err_t err = esp_partition_erase_range(p, at, span);
     if (err == ESP_OK) err = esp_partition_write(p, at + sizeof(*h), s_packed, h->n * sizeof(uint32_t));
     if (err == ESP_OK) err = esp_partition_write(p, at + sizeof(*h) + h->n * sizeof(uint32_t), types, sizeof(*types));
     if (err == ESP_OK) err = esp_partition_write(p, at, h, sizeof(*h));
-    if (err != ESP_OK) {
+    if (err == ESP_OK) {
+        s_next = at + span;
+    } else {
         ESP_LOGW(TAG, "not saved: %s", esp_err_to_name(err));
         s_dirty = true; // still to save: the next turn, or the restart, tries again
     }
@@ -526,7 +606,7 @@ void stats_update(const aircraft_t *list, int n, double lat, double lon, int ran
         // And its type, the same
         if (!e->typed && a->type[0]) {
             e->typed = true;
-            if (count_type(a->type, day_no(&tm))) s_dirty = true;
+            if (count_type(a, (uint32_t)addr + 1, day_no(&tm))) s_dirty = true;
         }
         if (!a->on_ground && a->alt_ft != AC_ALT_UNKNOWN && a->alt_ft <= ALT_MAX_FT) {
             record(&s_today.highest, a, a->alt_ft, now);
@@ -555,16 +635,63 @@ bool stats_new_type(const char *type)
     localtime_r(&s_today.since, &tm);
     const uint16_t today = day_no(&tm);
     if (!book_learning(today)) {
-        for (int b = 0; b < BOOK_N && s_types->book[b].type[0]; b++) {
-            const book_entry_t *e = &s_types->book[b];
-            if (same_type(e->type, type)) {
-                fresh = e->first == today;
+        // New today, so among today's
+        for (int k = 0; k < TYPE_SLOTS && s_types->today[k].type[0]; k++) {
+            const type_count_t *c = &s_types->today[k];
+            if (same_type(c->type, type)) {
+                fresh = c->book && s_types->book[c->book - 1].first == today;
                 break;
             }
         }
     }
     xSemaphoreGive(s_lock);
     return fresh;
+}
+
+static int book_order(const void *a, const void *b)
+{
+    const stats_book_t *x = a, *y = b;
+    if (x->days != y->days) return x->days - y->days;
+    if (x->last != y->last) return x->last > y->last ? -1 : 1;
+    return strcmp(x->type, y->type);
+}
+
+int stats_book(stats_book_t *out, int max)
+{
+    if (!s_lock || !s_types || max <= 0) return 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    // In the book's order first, so today's types find theirs by index;
+    // the dates as day numbers until the lock is let go
+    int n = 0;
+    while (n < BOOK_N && n < max && s_types->book[n].type[0]) {
+        const book_entry_t *e = &s_types->book[n];
+        stats_book_t *o = &out[n++];
+        memset(o, 0, sizeof(*o));
+        memcpy(o->type, e->type, sizeof(e->type));
+        o->days = e->days;
+        o->first = e->first;
+        o->last = e->last;
+    }
+    for (int k = 0; k < TYPE_SLOTS && s_types->today[k].type[0]; k++) {
+        const type_count_t *c = &s_types->today[k];
+        if (!c->book || c->book > n) continue;
+        stats_book_t *o = &out[c->book - 1];
+        o->today = c->count;
+        memcpy(o->reg, c->reg, sizeof(c->reg));
+        if (c->addr) snprintf(o->hex, sizeof(o->hex), "%06lx", (unsigned long)((c->addr - 1) & 0xffffff));
+    }
+    xSemaphoreGive(s_lock);
+
+    int kept = 0;
+    for (int k = 0; k < n; k++) {
+        if (not_aircraft(out[k].type)) continue; // counted by an older build
+        out[kept] = out[k];
+        out[kept].first = day_noon((uint16_t)out[kept].first);
+        out[kept].last = day_noon((uint16_t)out[kept].last);
+        kept++;
+    }
+    qsort(out, kept, sizeof(*out), book_order);
+    return kept;
 }
 
 void stats_get(stats_t *out)
@@ -613,14 +740,13 @@ void stats_get(stats_t *out)
         if (not_aircraft(c->type)) continue; // counted by an older build
         stats_type_t st = {.count = c->count};
         memcpy(st.type, c->type, 4);
-        for (int b = 0; b < BOOK_N && s_types->book[b].type[0]; b++) {
-            const book_entry_t *e = &s_types->book[b];
-            if (memcmp(e->type, c->type, 4) == 0) {
-                st.days = e->days;
-                st.first = day_noon(e->first);
-                if (e->first == e->last && e->days == 1 && !book_learning(today)) out->new_today++;
-                break;
-            }
+        memcpy(st.reg, c->reg, sizeof(c->reg));
+        if (c->addr) snprintf(st.hex, sizeof(st.hex), "%06lx", (unsigned long)((c->addr - 1) & 0xffffff));
+        if (c->book) {
+            const book_entry_t *e = &s_types->book[c->book - 1];
+            st.days = e->days;
+            st.first = day_noon(e->first);
+            if (e->first == today && !book_learning(today)) out->new_today++;
         }
         out->types_today++;
         int at = STATS_TOP_TYPES;

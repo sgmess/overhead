@@ -106,6 +106,7 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
     <h3>Rarest here</h3>
     <dl id="rare"></dl>
     <p class="hint" id="rare-hint"></p>
+    <div class="ranges"><a href="/api/types.csv" download>Download every type seen (CSV)</a></div>
   </div>
   <div id="passes-box">
     <h3 id="passes-title">Overhead today</h3>
@@ -524,10 +525,10 @@ function showStatus(j) {
 // anyone's choice, so never as HTML
 function fillList(dl, rows) {
   dl.textContent = '';
-  for (const [k, v] of rows) {
+  for (const [k, ...v] of rows) {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = k;
-    dd.textContent = v;
+    dd.append(...v.map(x => x ?? '')); // text, or text and a link
     dl.append(dt, dd);
   }
 }
@@ -600,8 +601,21 @@ function showToday(st) {
   // While learning, everything is "first seen today": just the note
   const rare = st.learning ? [] : st.rare || [];
   $('rare-box').classList.toggle('hidden', !st.types_today);
-  fillList($('rare'), rare.map(t => [typeName(t), t.days === 1 ? 'first seen today' + (t.count > 1 ? ', ' + t.count + ' of them' : '')
-                                                         : 'seen on ' + t.days + ' days since ' + t.first]));
+  // The latest of each, to adsb.fi's map with its track today: "G-XLEA +2, first seen today"
+  const latest = t => {
+    const name = t.reg || (t.hex || '').toUpperCase();
+    if (!name) return [];
+    const more = t.count > 1 ? ' +' + (t.count - 1) : '';
+    if (!t.hex) return [name + more + ', '];
+    const a = document.createElement('a');
+    a.href = 'https://globe.adsb.fi/?icao=' + encodeURIComponent(t.hex);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = name;
+    return [a, more + ', '];
+  };
+  fillList($('rare'), rare.map(t => [typeName(t), ...latest(t),
+                                     t.days === 1 ? 'first seen today' : 'seen on ' + t.days + ' days since ' + t.first]));
   $('rare-hint').textContent = n(st.types_today) + ' types today, ' + n(st.types_known) + ' since counting began' +
     (st.learning ? '. Still learning what is usual here, so nothing counts as new yet.'
                  : st.new_today ? ', ' + st.new_today + ' new today.' : '.');

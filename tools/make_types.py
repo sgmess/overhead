@@ -29,7 +29,7 @@ MAX_LEN = 39  # the C array's width, less the terminator
 
 def tidy(name):
     words = []
-    for w in name.split(' '):
+    for w in name.split():  # runs of spaces too: "CESSNA  180"
         if w == 'DE':
             w = 'de'
         elif w in WORDS:

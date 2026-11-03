@@ -61,9 +61,10 @@ point on a radar scope.
   wakes it (and does nothing else), and it goes off again two minutes later.
 - Traffic stats on the configuration page: today's aircraft seen, military,
   the busiest hour, the highest and fastest, the top airlines and types (by
-  name, "Boeing 787-8 Dreamliner"), the rarest types here and a bar chart by
-  hour; every aircraft that passed
-  overhead, at its closest, for today, the last week or month or all kept
+  name, "Boeing 787-8 Dreamliner"), the rarest types here (with the latest of
+  each, linked to its track on adsb.fi's map, and every type seen as a CSV
+  download) and a bar chart by hour; every
+  aircraft that passed overhead, at its closest, for today, the last week or month or all kept
   (about 16,000), with a CSV download; and over the days, the average day of
   the last week, the most in a day and the running total, kept through restarts.
 - Positions are moved forward between polls using ground speed and track, so
@@ -153,7 +154,7 @@ alerts, map layers, the weather, flight details (AeroDataBox), brightness and
 night dimming, the clock and timezone, primary feed, poll interval, the
 Tab5's orientation and battery cut-off, and changing or forgetting the
 network. It also shows today's traffic: the statistics, the types seen, and
-every aircraft that passed overhead, with a CSV download. Saving applies at once; only a new orientation or
+every aircraft that passed overhead, each with a CSV download. Saving applies at once; only a new orientation or
 network restarts the device. The pages are unauthenticated, so anyone on the
 same network can change the settings.
 

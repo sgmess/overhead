@@ -14,6 +14,7 @@
 #define STATS_HISTORY_DAYS 30
 #define STATS_TOP_TYPES 8
 #define STATS_RARE_TYPES 5
+#define STATS_BOOK_MAX 1024 // types the book keeps
 
 typedef struct {
     char name[10];  // callsign, registration or ICAO address
@@ -29,6 +30,8 @@ typedef struct {
 typedef struct {
     char type[5];   // ICAO designator, "A388"
     int count;      // distinct aircraft of it today
+    char reg[9];    // the latest of them: its registration, "" when the feed had none
+    char hex[7];    // and its ICAO address, "" when not known (counted before an update)
     int days;       // days it has been seen on, today's included
     time_t first;   // a time on the day it was first seen
 } stats_type_t;
@@ -67,6 +70,20 @@ void stats_get(stats_t *out);
 // Save what changed since the last save: as the device restarts (a
 // shutdown handler), or before it powers itself off. Safe from any task.
 void stats_save_now(void);
+
+typedef struct {
+    char type[5];   // ICAO designator
+    int days;       // days it has been seen on, today's included
+    time_t first;   // a time on the first of them
+    time_t last;    // and on the last
+    int today;      // distinct aircraft of it today; 0 when not seen today
+    char reg[9];    // today's latest of them, as in stats_type_t
+    char hex[7];
+} stats_book_t;
+
+// Every type in the book, the rarest first: seen on the fewest days, then
+// the most lately, then by designator; how many. Safe from any task.
+int stats_book(stats_book_t *out, int max);
 
 // Whether type was first seen today, after the days the type book takes to
 // learn what is usual here. Safe from any task.
