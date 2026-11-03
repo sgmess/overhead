@@ -9,5 +9,5 @@ dependencies:
   espressif/esp_wifi_remote:
     version: "1.6.*"
   espressif/esp_hosted:
-    version: "2.12.*"
+    version: "2.*"
     public: true # net.c logs the co-processor's firmware version
