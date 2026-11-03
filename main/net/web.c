@@ -457,6 +457,7 @@ static esp_err_t on_state(httpd_req_t *req)
         cJSON_AddStringToObject(wo, "name", wx.name);
         cJSON_AddStringToObject(wo, "raw", wx.raw);
         if (wx.obs) cJSON_AddNumberToObject(wo, "age_min", (double)((time(NULL) - wx.obs) / 60));
+        if (wx.obs && time(NULL) - wx.obs >= WEATHER_OLD_MIN * 60) cJSON_AddBoolToObject(wo, "old", true);
         cJSON_AddNumberToObject(wo, "landing", wx.landing);
         cJSON_AddNumberToObject(wo, "departing", wx.departing);
     }

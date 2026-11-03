@@ -289,10 +289,13 @@ static void remember(const pass_t *p)
     if (s_n < PASSES_MAX) s_n++;
 }
 
-// The pass is over: into today's and the log. With the lock held.
+// The pass is over: into the log, and today's if it was closest today
+// (one over by midnight was yesterday's). With the lock held.
 static void finish(active_t *a)
 {
-    remember(&a->p);
+    struct tm tm;
+    localtime_r(&a->p.at, &tm);
+    if (tm.tm_yday == s_day) remember(&a->p);
     log_write(&a->p);
     a->hex[0] = '\0';
 }

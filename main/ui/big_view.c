@@ -52,21 +52,29 @@ static int big_near(int near[BIG_STEPS], int *n_airborne)
     return n_near;
 }
 
+// The aircraft the big view moved to, while it is still why it moved;
+// -1, and s_big_auto cleared, once it has passed
+int big_auto_current(void)
+{
+    if (!s_big_auto[0]) return -1;
+    const int i = find_aircraft(s_big_auto);
+    const bool still = i >= 0 && s_scr[i].visible &&
+                       (s_big_auto_kind == AUTO_EMERG ? s_ac[i].emergency
+                        : s_big_auto_kind == AUTO_WATCH ? s_scr[i].watch : s_scr[i].alert);
+    if (still) return i;
+    s_big_auto[0] = '\0';
+    return -1;
+}
+
 // Which aircraft, and the footer that says why
 static int big_target(char *why, size_t n)
 {
-    if (s_big_auto[0]) {
-        const int i = find_aircraft(s_big_auto);
+    const int auto_i = big_auto_current();
+    if (auto_i >= 0) {
         static const char *const WHY[] = {[AUTO_OVERHEAD] = "Overhead", [AUTO_EMERG] = "Emergency",
                                           [AUTO_WATCH] = "On the watchlist"};
-        const bool still = i >= 0 && s_scr[i].visible &&
-                           (s_big_auto_kind == AUTO_EMERG ? s_ac[i].emergency
-                            : s_big_auto_kind == AUTO_WATCH ? s_scr[i].watch : s_scr[i].alert);
-        if (still) {
-            snprintf(why, n, "%s  " LV_SYMBOL_BULLET "  tap for the next", WHY[s_big_auto_kind]);
-            return i;
-        }
-        s_big_auto[0] = '\0'; // it has passed
+        snprintf(why, n, "%s  " LV_SYMBOL_BULLET "  tap for the next", WHY[s_big_auto_kind]);
+        return auto_i;
     }
     int near[BIG_STEPS], n_airborne;
     const int n_near = big_near(near, &n_airborne);

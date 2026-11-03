@@ -675,6 +675,7 @@ function showWeather(j) {
        w.departing ? 'departing ' + String(w.departing).padStart(2, '0') : ''].filter(Boolean).join(', ');
   $('wx-state').textContent = !s.show_weather ? ''
     : w.valid ? w.name + ': ' + w.raw + (w.age_min !== undefined ? ' (' + ago(w.age_min * 60) + ')' : '') +
+                (w.old ? '. Out of date: no newer report has come' : '') +
                 (rw ? '. In use: ' + rw + '.' : '. In use: not enough traffic low over it yet.')
     : w.detail ? w.detail + '.' : 'Waiting for the first report…';
 }

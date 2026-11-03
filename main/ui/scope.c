@@ -204,6 +204,8 @@ void layout(void)
     s_watch_n = 0;
     s_watch_best = -1;
     if (s_segs_range != s_range_idx) build_aero_segments();
+    // Those that just started alerting, for the big view once all are seen
+    int new_emerg = -1, new_alert = -1, new_watch = -1;
 
     for (int i = 0; i < s_count; i++) {
         const aircraft_t *a = &s_ac[i];
@@ -245,21 +247,17 @@ void layout(void)
             s->alert = true;
             if (s_alert_best < 0 || s->dist_nm < s_scr[s_alert_best].dist_nm) s_alert_best = i;
             s_alert_n++;
-            // A new emergency on the big view isn't pushed aside by traffic overhead
-            if (note_alert(s_alerted, a, now) && !(s_big_auto_kind == AUTO_EMERG && s_big_auto[0])) {
-                big_auto(a->hex, AUTO_OVERHEAD);
-            }
+            if (note_alert(s_alerted, a, now) && new_alert < 0) new_alert = i;
         }
         if (a->emergency && set->emerg_alert) {
             if (s_emerg_best < 0 || s->dist_nm < s_scr[s_emerg_best].dist_nm) s_emerg_best = i;
             s_emerg_n++;
-            if (note_alert(s_emerg_alerted, a, now)) big_auto(a->hex, AUTO_EMERG);
+            if (note_alert(s_emerg_alerted, a, now) && new_emerg < 0) new_emerg = i;
         }
         if (s->watch) {
             if (s_watch_best < 0 || s->dist_nm < s_scr[s_watch_best].dist_nm) s_watch_best = i;
             s_watch_n++;
-            // Nor either of those by the watchlist
-            if (note_alert(s_watch_alerted, a, now) && !s_big_auto[0]) big_auto(a->hex, AUTO_WATCH);
+            if (note_alert(s_watch_alerted, a, now) && new_watch < 0) new_watch = i;
         }
 
         bool flagged = is_selected(a) || a->emergency || s->alert || s->watch;
@@ -269,6 +267,19 @@ void layout(void)
         if (flagged || !a->on_ground || s_range_idx == 0) {
             s_order[s_order_n++] = i;
         }
+    }
+
+    // The big view to one that just started: after letting go of one that
+    // has passed, even in this same poll, so its place is free. A new
+    // emergency isn't pushed aside by traffic overhead, nor either by the
+    // watchlist.
+    big_auto_current();
+    if (new_emerg >= 0) {
+        big_auto(s_ac[new_emerg].hex, AUTO_EMERG);
+    } else if (new_alert >= 0 && !(s_big_auto_kind == AUTO_EMERG && s_big_auto[0])) {
+        big_auto(s_ac[new_alert].hex, AUTO_OVERHEAD);
+    } else if (new_watch >= 0 && !s_big_auto[0]) {
+        big_auto(s_ac[new_watch].hex, AUTO_WATCH);
     }
 
     // Label the nearest aircraft first so busy airspace stays readable

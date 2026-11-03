@@ -125,6 +125,11 @@ typedef struct {
 
 static seen_t *s_table;
 static types_t *s_types; // in PSRAM
+// For each of today's types, the last count its latest aircraft was in
+// range for; not saved. A type's latest only moves to another of it once
+// it has gone, so one of several in range now doesn't flicker.
+static uint32_t *s_latest_poll; // TYPE_SLOTS, in PSRAM
+static uint32_t s_poll;         // stats_update()s so far
 static SemaphoreHandle_t s_lock;
 static today_t s_today;
 static history_t s_history;
@@ -226,6 +231,24 @@ static bool not_aircraft(const char *type)
     return strncmp(type, "GND", 4) == 0 || strncmp(type, "TWR", 4) == 0 || strncmp(type, "SERV", 4) == 0;
 }
 
+// Today's slot for type; -1 when it has none. With the lock held.
+static int type_slot(const char *type)
+{
+    for (int k = 0; k < TYPE_SLOTS && s_types->today[k].type[0]; k++) {
+        if (same_type(s_types->today[k].type, type)) return k;
+    }
+    return -1;
+}
+
+// a, address key, as c's latest, in range now; with the lock held
+static void make_latest(type_count_t *c, const aircraft_t *a, uint32_t key)
+{
+    memset(c->reg, 0, sizeof(c->reg));
+    memcpy(c->reg, a->reg, strnlen(a->reg, sizeof(c->reg)));
+    c->addr = key;
+    s_latest_poll[c - s_types->today] = s_poll;
+}
+
 // Count one more aircraft a of its type today, as the latest of it, and
 // the day in the book; key is its address + 1. With the lock held. True
 // when something changed.
@@ -243,9 +266,7 @@ static bool count_type(const aircraft_t *a, uint32_t key, uint16_t today)
     }
     if (!c) return false; // full: uncounted
     c->count++;
-    memset(c->reg, 0, sizeof(c->reg));
-    memcpy(c->reg, a->reg, strnlen(a->reg, sizeof(c->reg)));
-    c->addr = key;
+    make_latest(c, a, key); // the one that came last
     if (c->count > 1) return true; // the book has today already
     if (!s_types->book_since) s_types->book_since = today;
     for (int k = 0; k < BOOK_N; k++) {
@@ -332,8 +353,8 @@ static bool header_ok(const esp_partition_t *p, size_t at, const save_hdr_t *h)
            h->sizes == sizeof(today_t) + sizeof(history_t) && h->n <= TABLE_FULL && at + save_size(h) <= p->size;
 }
 
-// The types after a save's packed entries, as they were saved: a version 3
-// save's need upgrade_types() after
+// The types after a save's packed entries, as they were saved: see
+// load_types()
 static esp_err_t read_types(const esp_partition_t *p, size_t at, const save_hdr_t *h, types_t *types)
 {
     const size_t n = types_size(h->version);
@@ -344,29 +365,36 @@ static esp_err_t read_types(const esp_partition_t *p, size_t at, const save_hdr_
     return esp_partition_read(p, at + sizeof(*h) + h->n * sizeof(uint32_t), types, n);
 }
 
-// A version 3 save's types, as read into t, as this version's: the book's
-// entries for today's types found again, without their latest aircraft
-static void upgrade_types(types_t *t, uint32_t version)
+// A save's types, as read into raw, into s_types: all of them for today's
+// save, the book alone for another day's. A version 3 save's are
+// converted, their latest aircraft not known; a version 2 save had none.
+static void load_types(const types_t *raw, uint32_t version, bool today)
 {
-    if (version != 3) return;
-    types_v3_t *old = heap_caps_malloc(sizeof(*old), MALLOC_CAP_SPIRAM);
-    if (old) memcpy(old, t, sizeof(*old));
-    memset(t, 0, sizeof(*t));
-    if (!old) return;
-    memcpy(t->book, old->book, sizeof(old->book));
-    t->book_since = old->book_since;
-    for (int k = 0; k < TYPE_SLOTS_V3 && old->today[k].type[0]; k++) {
-        type_count_t *c = &t->today[k];
+    if (version >= 4) {
+        if (today) {
+            *s_types = *raw;
+        } else {
+            memcpy(s_types->book, raw->book, sizeof(raw->book));
+            s_types->book_since = raw->book_since;
+        }
+        return;
+    }
+    memset(s_types, 0, sizeof(*s_types));
+    if (version < 3) return;
+    const types_v3_t *old = (const types_v3_t *)raw;
+    memcpy(s_types->book, old->book, sizeof(old->book));
+    s_types->book_since = old->book_since;
+    for (int k = 0; today && k < TYPE_SLOTS_V3 && old->today[k].type[0]; k++) {
+        type_count_t *c = &s_types->today[k];
         memcpy(c->type, old->today[k].type, sizeof(c->type));
         c->count = old->today[k].count;
-        for (int b = 0; b < BOOK_V3 && t->book[b].type[0]; b++) {
-            if (memcmp(t->book[b].type, c->type, sizeof(c->type)) == 0) {
+        for (int b = 0; b < BOOK_V3 && s_types->book[b].type[0]; b++) {
+            if (memcmp(s_types->book[b].type, c->type, sizeof(c->type)) == 0) {
                 c->book = b + 1;
                 break;
             }
         }
     }
-    heap_caps_free(old);
 }
 #endif
 
@@ -414,11 +442,11 @@ static void load(const struct tm *tm)
             read_types(p, best_at, h, types) != ESP_OK || save_crc(h, s_packed, types) != h->crc) {
             ESP_LOGW(TAG, "saved counts unreadable");
         } else {
-            upgrade_types(types, h->version);
-            if (h->year == tm->tm_year && h->yday == tm->tm_yday) {
+            const bool today = h->year == tm->tm_year && h->yday == tm->tm_yday;
+            load_types(types, h->version, today);
+            if (today) {
                 s_history = h->history;
                 s_today = h->today;
-                *s_types = *types;
                 for (uint32_t i = 0; i < h->n; i++) {
                     const uint32_t key = (s_packed[i] >> 8) + 1;
                     seen_t *e = slot(key);
@@ -432,8 +460,6 @@ static void load(const struct tm *tm)
                 // Another day's: it ended while the device was off. The book
                 // carries on; that day's type counts don't.
                 s_history = h->history;
-                memcpy(s_types->book, types->book, sizeof(types->book));
-                s_types->book_since = types->book_since;
                 struct tm then;
                 localtime_r(&h->today.since, &then);
                 close_day(&h->today, midnight(&then));
@@ -537,6 +563,18 @@ void stats_save_now(void)
     xSemaphoreGive(s_save_lock);
 }
 
+// a's address + 1, if it is in range of (lat, lon) and has an ICAO
+// address; 0 if not
+static uint32_t counted_key(const aircraft_t *a, double lat, double lon, double coslat, int range_nm)
+{
+    const double dx = lon_diff(a->lon, lon) * 60.0 * coslat, dy = (a->lat - lat) * 60.0;
+    if (dx * dx + dy * dy > (double)range_nm * range_nm) return 0;
+    char *end;
+    const unsigned long addr = strtoul(a->hex, &end, 16);
+    if (end == a->hex || *end || addr > 0xffffff) return 0; // "~": not an ICAO address
+    return (uint32_t)addr + 1;
+}
+
 void stats_update(const aircraft_t *list, int n, double lat, double lon, int range_nm)
 {
     if (!s_lock) {
@@ -545,9 +583,10 @@ void stats_update(const aircraft_t *list, int n, double lat, double lon, int ran
         s_table = heap_caps_calloc(TABLE_N, sizeof(seen_t), MALLOC_CAP_SPIRAM);
         s_packed = heap_caps_malloc(TABLE_FULL * sizeof(uint32_t), MALLOC_CAP_SPIRAM);
         s_types = heap_caps_calloc(1, sizeof(types_t), MALLOC_CAP_SPIRAM);
+        s_latest_poll = heap_caps_calloc(TYPE_SLOTS, sizeof(*s_latest_poll), MALLOC_CAP_SPIRAM);
         esp_register_shutdown_handler(stats_save_now);
     }
-    if (!s_lock || !s_table || !s_types) return;
+    if (!s_lock || !s_table || !s_types || !s_latest_poll) return;
 
     const time_t now = time(NULL);
     struct tm tm;
@@ -568,6 +607,7 @@ void stats_update(const aircraft_t *list, int n, double lat, double lon, int ran
         memset(s_table, 0, TABLE_N * sizeof(seen_t));
         memset(&s_today, 0, sizeof(s_today));
         memset(s_types->today, 0, sizeof(s_types->today));
+        memset(s_latest_poll, 0, TYPE_SLOTS * sizeof(*s_latest_poll));
         s_today.since = started ? midnight(&tm) : now;
         s_day = tm.tm_yday;
         s_year = tm.tm_year;
@@ -577,18 +617,16 @@ void stats_update(const aircraft_t *list, int n, double lat, double lon, int ran
     s_today.last = now;
 
     const double coslat = cos(lat * M_PI / 180.0);
+    s_poll++;
     for (int i = 0; i < n; i++) {
         const aircraft_t *a = &list[i];
-        const double dx = lon_diff(a->lon, lon) * 60.0 * coslat, dy = (a->lat - lat) * 60.0;
-        if (dx * dx + dy * dy > (double)range_nm * range_nm) continue;
-        char *end;
-        const unsigned long addr = strtoul(a->hex, &end, 16);
-        if (end == a->hex || *end) continue; // "~": not an ICAO address
+        const uint32_t key = counted_key(a, lat, lon, coslat, range_nm);
+        if (!key) continue;
 
-        seen_t *e = slot((uint32_t)addr + 1);
+        seen_t *e = slot(key);
         if (!e->key) {
             if (s_today.seen >= TABLE_FULL) continue;
-            e->key = (uint32_t)addr + 1;
+            e->key = key;
             e->hour = NO_HOUR;
             s_today.seen++;
             if (a->military) s_today.military++;
@@ -606,7 +644,19 @@ void stats_update(const aircraft_t *list, int n, double lat, double lon, int ran
         // And its type, the same
         if (!e->typed && a->type[0]) {
             e->typed = true;
-            if (count_type(a, (uint32_t)addr + 1, day_no(&tm))) s_dirty = true;
+            if (count_type(a, key, day_no(&tm))) s_dirty = true;
+        } else if (e->typed && a->type[0]) {
+            // Its type's latest still in range, its registration as it
+            // comes, if it is
+            const int k = type_slot(a->type);
+            type_count_t *c = k >= 0 ? &s_types->today[k] : NULL;
+            if (c && c->addr == key) {
+                s_latest_poll[k] = s_poll;
+                if (a->reg[0] && strncmp(c->reg, a->reg, sizeof(c->reg)) != 0) {
+                    make_latest(c, a, key);
+                    s_dirty = true;
+                }
+            }
         }
         if (!a->on_ground && a->alt_ft != AC_ALT_UNKNOWN && a->alt_ft <= ALT_MAX_FT) {
             record(&s_today.highest, a, a->alt_ft, now);
@@ -614,6 +664,17 @@ void stats_update(const aircraft_t *list, int n, double lat, double lon, int ran
         if (!a->on_ground && a->gs_kt > 0 && a->gs_kt <= GS_MAX_KT) {
             record(&s_today.fastest, a, (int)lroundf(a->gs_kt), now);
         }
+    }
+    // A type whose latest has gone: the next of it still in range takes over
+    for (int i = 0; i < n; i++) {
+        const aircraft_t *a = &list[i];
+        if (!a->type[0]) continue;
+        const uint32_t key = counted_key(a, lat, lon, coslat, range_nm);
+        if (!key || slot(key)->key != key || !slot(key)->typed) continue;
+        const int k = type_slot(a->type);
+        if (k < 0 || s_latest_poll[k] == s_poll) continue;
+        make_latest(&s_types->today[k], a, key);
+        s_dirty = true;
     }
     xSemaphoreGive(s_lock);
 

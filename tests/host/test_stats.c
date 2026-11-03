@@ -144,10 +144,46 @@ int main(void)
     save();
     reboot();
     g_now += 60;
-    see("400013", "B788");
+    see("400011", "A388"); // not a B788: one in range would be its latest
     stats_get(&st);
     b788 = find_type(&st, "B788");
     CHECK(b788 && !strcmp(b788->reg, "G-ZBKB") && b788->count == 3, "kept through a restart: %s", b788 ? b788->reg : "-");
+
+    printf("The latest as they come and go (the fifth review)\n");
+    aircraft_t two[2] = {{.lat = 51.5, .lon = -0.1, .alt_ft = 30000, .gs_kt = 400},
+                         {.lat = 51.5, .lon = -0.1, .alt_ft = 30000, .gs_kt = 400}};
+    strcpy(two[0].hex, "400021");
+    strcpy(two[0].type, "B744");
+    strcpy(two[1].hex, "400022");
+    strcpy(two[1].type, "B744");
+    strcpy(two[1].reg, "G-CIVB");
+    stats_update(&two[0], 1, 51.5, -0.1, 25); // A, its registration not yet sent
+    stats_get(&st);
+    const stats_type_t *b744 = find_type(&st, "B744");
+    CHECK(b744 && !b744->reg[0] && !strcmp(b744->hex, "400021"), "A, without a registration yet");
+    strcpy(two[0].reg, "G-CIVA");
+    stats_update(&two[0], 1, 51.5, -0.1, 25);
+    stats_get(&st);
+    b744 = find_type(&st, "B744");
+    CHECK(b744 && !strcmp(b744->reg, "G-CIVA"), "its registration, a poll later: %s", b744 ? b744->reg : "-");
+    stats_update(two, 2, 51.5, -0.1, 25); // B arrives with A still here
+    stats_get(&st);
+    b744 = find_type(&st, "B744");
+    CHECK(b744 && !strcmp(b744->reg, "G-CIVB"), "B, the newer: %s", b744 ? b744->reg : "-");
+    stats_update(two, 2, 51.5, -0.1, 25);
+    stats_get(&st);
+    b744 = find_type(&st, "B744");
+    CHECK(b744 && !strcmp(b744->reg, "G-CIVB"), "both still here: B stays, no flicker: %s", b744 ? b744->reg : "-");
+    stats_update(&two[0], 1, 51.5, -0.1, 25); // B gone, A still here
+    stats_get(&st);
+    b744 = find_type(&st, "B744");
+    CHECK(b744 && !strcmp(b744->reg, "G-CIVA") && b744->count == 2,
+          "B gone: A, seen since, is the latest: %s x%d", b744 ? b744->reg : "-", b744 ? b744->count : 0);
+    stats_update(&two[1], 1, 51.5, -0.1, 25); // and back again
+    stats_get(&st);
+    b744 = find_type(&st, "B744");
+    CHECK(b744 && !strcmp(b744->reg, "G-CIVB"), "B back: B: %s", b744 ? b744->reg : "-");
+    save();
 
     printf("A version 3 save\n");
     // The newest save, rewritten as version 3 at an old slot's place
@@ -177,10 +213,10 @@ int main(void)
     see("400013", "B788");
     stats_get(&st);
     b788 = find_type(&st, "B788");
-    CHECK(st.seen == 7 && b788 && b788->count == 3 && b788->days == 1 && !b788->reg[0],
+    CHECK(st.seen == 9 && b788 && b788->count == 3 && b788->days == 1,
           "it loads, the types without their latest: %d aircraft, B788 x%d on %d days",
           st.seen, b788 ? b788->count : 0, b788 ? b788->days : 0);
-    CHECK(st.types_known == 4, "the book back: %d", st.types_known);
+    CHECK(st.types_known == 5, "the book back: %d", st.types_known);
     // The first count after loading saved already
     CHECK(newest(flash) == (long)(slot5 + SPAN(save_size(&h))), "the next save goes after it: %ld", newest(flash));
 
@@ -195,7 +231,7 @@ int main(void)
     g_now += 60;
     see("400013", "B788");
     stats_get(&st);
-    CHECK(st.seen == 7, "a version 2 save still loads: %d aircraft", st.seen);
+    CHECK(st.seen == 9, "a version 2 save still loads: %d aircraft", st.seen);
 
     printf("Round the partition\n");
     memset(flash, 0xff, PART);

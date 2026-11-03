@@ -12,6 +12,7 @@
 // the traffic: which way the aircraft low over it are landing and taking off.
 
 #define WEATHER_EVERY_S (15 * 60)
+#define WEATHER_OLD_MIN 90 // a report this old shows as out of date
 
 typedef struct {
     bool valid;         // a METAR has come

@@ -92,7 +92,9 @@ and at once when the station or the centre changes: the station set on the
 configuration page, or else the one nearest the centre among those within
 about 24 NM, then 72 NM. The Tab5 shows it in the radar's bottom-left
 corner, the 3.4C under the title of its list view, and the page shows the
-METAR itself. The runway in use comes from the traffic: aircraft within
+METAR itself. A report 90 minutes old or more, when the fetches have been
+failing or the station has stopped reporting, says so: "2 h old" on the
+radar, "Out of date" on the page. The runway in use comes from the traffic: aircraft within
 6 NM of the station and below 3,000 ft above it, at 80 to 250 kt, climbing
 or descending at 300 fpm or more, one sample each over the last 20 minutes.
 When at least two agree closely, their mean track gives the runway number.

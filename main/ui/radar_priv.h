@@ -288,6 +288,7 @@ bool is_selected(const aircraft_t *a);
 bool is_military(const aircraft_t *a);
 bool note_alert(alert_memory_t *mem, const aircraft_t *a, int64_t now);
 void big_auto(const char *hex, int kind);
+int big_auto_current(void);
 bool filtered_out(const aircraft_t *a, const settings_t *set);
 void set_text_if_changed(lv_obj_t *label, const char *text);
 void set_text_color_if_changed(lv_obj_t *obj, lv_color_t color);

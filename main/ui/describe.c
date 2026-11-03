@@ -305,7 +305,20 @@ bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2)
     } else if (w.departing) {
         snprintf(rwy, sizeof(rwy), "departing %02d", w.departing);
     }
-    if (w.qnh) snprintf(l2, n2, "Q%d", w.qnh);
+    // Out of date when no newer report has come for a while (the fetches
+    // failing, or the station not reporting): METARs come half-hourly or
+    // hourly, fetched every quarter of an hour
+    const long age_min = w.obs ? (long)((time(NULL) - w.obs) / 60) : 0;
+    if (age_min >= WEATHER_OLD_MIN) {
+        if (age_min < 120) snprintf(l2, n2, "%ld min old", age_min);
+        else snprintf(l2, n2, "%ld h old", age_min / 60);
+    }
+    if (w.qnh) {
+        char q[12];
+        snprintf(q, sizeof(q), "Q%d", w.qnh);
+        if (l2[0]) strlcat(l2, "  " LV_SYMBOL_BULLET "  ", n2);
+        strlcat(l2, q, n2);
+    }
     if (rwy[0]) {
         if (l2[0]) strlcat(l2, "  " LV_SYMBOL_BULLET "  ", n2);
         strlcat(l2, rwy, n2);

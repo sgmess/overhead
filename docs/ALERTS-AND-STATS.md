@@ -77,15 +77,20 @@ day for a week is commoner than one seen fifty times today alone; until the
 book has a week or two behind it, most types are on one day and the list is
 just the fewest today. A type is new when its first day is today, once the
 book is three days old: before that, everything would be. Each of today's
-types also keeps its latest aircraft, its registration (up to 8 characters)
-or else its address, for up to 256 types a day, which the page shows with the rarest, with how many
-more there were, linked to its track on [adsb.fi](https://globe.adsb.fi)'s
+types (up to 256 a day) also keeps its latest aircraft: the one that came
+most lately, its registration (up to 8 characters) filled in when the feed
+sends it, or else its address. It moves to another of the type only once it
+has gone, so with several in range it doesn't flicker; one that comes back
+after another has gone is the latest again. The page shows it with the
+rarest, with how many more there were, linked to its track on
+[adsb.fi](https://globe.adsb.fi)'s
 map. The whole book downloads as a CSV (`/api/types.csv`), rarest first
 (the fewest days, then the most lately seen): each type's name, the days it
 was seen on, the first and last, today's count and today's latest aircraft.
-These were added to the saves in v1.0.11 (version 3; 128 types a day
-and 320 in the book at most) and the latest aircraft in version 4; a version 3 save loads without
-them, and a version 2 save without the types at all.
+These were added to the saves in v1.0.11 (version 3; 128 types a day and
+320 in the book at most) and the latest aircraft in version 4. A version 3
+save loads without them, converted where it was read, so nothing is lost
+if memory is short; a version 2 save loads without the types at all.
 
 ## The overhead log
 

@@ -346,5 +346,23 @@ int main(void)
     passes_log_info(&log);
     CHECK(log.count == 2, "logged after it: %d", log.count);
     CHECK(memcmp(map, aipmem, AIPCACHE_LOG_AT) == 0, "the map's part untouched");
+
+    printf("Without a flash log, over midnight\n");
+    g_parts[1].size = 0;
+    g_now = 1792972740; // 24 Oct 2026, 23:59 UTC
+    reboot();
+    passes_log_info(&log);
+    CHECK(log.capacity == 0, "no log");
+    aircraft_t late = over("400006", "BAW6", 3000);
+    passes_update(&late, 1, 51.5, -0.1); // closest at 23:59
+    g_now += 120;                         // 00:01, gone
+    g_now_us += 120 * 1000000LL;
+    passes_update(NULL, 0, 51.5, -0.1);
+    pass_t got[4];
+    n = passes_get(got, 4);
+    CHECK(n == 0, "yesterday's pass, over after midnight, isn't today's: %d", n);
+    pass_over("400007", "BAW7");
+    n = passes_get(got, 4);
+    CHECK(n == 1 && !strcmp(got[0].name, "BAW7"), "today's is: %d", n);
     return fake_done();
 }
