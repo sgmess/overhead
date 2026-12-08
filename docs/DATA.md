@@ -102,8 +102,9 @@ final, or just after lifting off, before a departure turns onto its route.
 When at least two agree closely, their mean track gives the runway: the
 station's runway along it, within 30°, from aviationweather.gov's airport
 data (fetched once for each station, with no key), so it is only ever one
-that is there; otherwise none. Those have true headings, so magnetic
-variation doesn't put it a number out. A runway's left or right of a
+that is there; otherwise none. An aircraft whose track is along none of
+them, a light aircraft crossing, isn't counted. The runways' headings are
+true, as the tracks are, so magnetic variation doesn't put it a number out. A runway's left or right of a
 parallel pair isn't told apart: Heathrow's shows as 27. Until the runways
 have come, the mean track rounded is shown instead.
 

@@ -428,6 +428,9 @@ static int runway(const sample_t ring[SAMPLES], int64_t now)
     int n = 0;
     for (int k = 0; k < SAMPLES; k++) {
         if (!ring[k].hex[0] || now - ring[k].at_us > SAMPLE_KEEP_US) continue;
+        // Once the runways are known, one along none of them, a light
+        // aircraft crossing, isn't using one
+        if (s_rwy_for[0] && s_n_rwy && !runway_along(ring[k].track)) continue;
         const double t = ring[k].track * M_PI / 180;
         sx += sin(t);
         sy += cos(t);

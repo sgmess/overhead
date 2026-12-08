@@ -162,6 +162,12 @@ int main(void)
     weather_traffic(stn, 4);
     CHECK(s_wx.departing == 24 && s_wx.landing == 8, "without them: departing %02d, landing %02d", s_wx.departing,
           s_wx.landing);
+    strcpy(s_rwy_for, "EGSS");
+    // A light aircraft crossing (as on 8 Dec 2026, PIPE56 at 341) doesn't
+    // spoil the departures' agreement
+    aircraft_t piper[] = {ac("400035", 51.900, 0.220, 900, 341, 500)};
+    weather_traffic(piper, 1);
+    CHECK(s_wx.departing == 22, "with one crossing: departing %02d", s_wx.departing);
     // San Francisco: 28R's true heading is 298, which rounds to 30
     s_st_lat = 37.619;
     s_st_lon = -122.375;
