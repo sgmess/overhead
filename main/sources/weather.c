@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -20,21 +21,36 @@
 static const char *TAG = "weather";
 
 #define API "https://aviationweather.gov/api/data/metar"
+#define AIRPORT_API "https://aviationweather.gov/api/data/airport" // the station's runways
 #define RESP_MAX (32 * 1024) // a few stations' METARs, ~500 bytes each
 #define RETRY_S 120          // after a failed request
 
 // The runway in use: aircraft within RUNWAY_NM of the station, below
-// RUNWAY_AGL_FT above it, climbing or descending, over the last SAMPLE_KEEP_US
+// RUNWAY_AGL_FT above it, climbing or descending, over the last SAMPLE_KEEP_US.
+// Each one's track where it came nearest: on short final, or just after
+// lifting off, before a departure turns (at Stansted, 22's departures were
+// 20 degrees round by 4 nm, which made them 24 and 25)
 #define RUNWAY_NM 6.0
 #define RUNWAY_AGL_FT 3000
 #define RUNWAY_VS_FPM 300
 #define SAMPLES 16
 #define SAMPLE_KEEP_US (20 * 60 * 1000000LL)
 #define RUNWAY_AGREE 0.85 // how closely their tracks must agree: the mean resultant length
+// Their mean track names the station's runway nearest it within
+// RUNWAY_SNAP_DEG, so only one that is there; until the runways come, the
+// track rounded
+#define RUNWAYS 8
+#define RUNWAY_SNAP_DEG 30
+
+typedef struct {
+    int16_t deg;   // the low end's true heading
+    uint8_t lo, hi; // the numbers at each end: 9 and 27 for 09L/27R
+} runway_t;
 
 typedef struct {
     char hex[8];
     float track;
+    float d2;           // its distance from the station then, squared, in nm
     int64_t at_us;
 } sample_t;
 
@@ -53,6 +69,9 @@ static double s_st_lat, s_st_lon; // the station
 static int s_st_elev_ft;
 static bool s_st_known;
 static sample_t *s_arr, *s_dep; // SAMPLES each, in PSRAM: static internal RAM is short
+static runway_t s_rwy[RUNWAYS];
+static int s_n_rwy;
+static char s_rwy_for[5]; // the station they are for; empty until they come
 
 static esp_err_t on_http_event(esp_http_client_event_t *evt)
 {
@@ -189,6 +208,35 @@ static bool fetch(const char *station, double lat, double lon, weather_t *w, dou
     return false;
 }
 
+// station's runways into rw: how many (none for a station that isn't an
+// airfield), or -1 when the fetch failed
+static int fetch_runways(const char *station, runway_t rw[RUNWAYS])
+{
+    char url[96];
+    snprintf(url, sizeof(url), AIRPORT_API "?ids=%s&format=json", station);
+    cJSON *root = get(url);
+    if (!root) return -1;
+    int n = 0;
+    const cJSON *r;
+    cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(root, 0), "runways"))
+    {
+        // "09L/27R", and its alignment, true; "H1" is a helipad
+        char *end;
+        const char *id = str(r, "id");
+        const long lo = strtol(id, &end, 10);
+        const char *slash = strchr(end, '/');
+        const long hi = slash ? strtol(slash + 1, NULL, 10) : 0;
+        if (n == RUNWAYS || lo < 1 || lo > 36 || hi < 1 || hi > 36) continue;
+        double deg;
+        if (!num(r, "alignment", 0, 360, &deg)) deg = lo * 10; // magnetic, but near enough
+        // Which end it is: the one within 90 degrees of the low end's number
+        if (fabs(remainder(deg - lo * 10, 360)) > 90) deg += 180;
+        rw[n++] = (runway_t){.deg = (int16_t)fmod(deg, 360), .lo = (uint8_t)lo, .hi = (uint8_t)hi};
+    }
+    cJSON_Delete(root);
+    return n;
+}
+
 // What was last asked for: the station set, or for the nearest, the centre
 static char s_asked[48];
 
@@ -199,6 +247,8 @@ static void forget_station(void)
     s_st_known = false;
     memset(s_arr, 0, SAMPLES * sizeof(*s_arr));
     memset(s_dep, 0, SAMPLES * sizeof(*s_dep));
+    s_n_rwy = 0;
+    s_rwy_for[0] = '\0';
 }
 
 // One fetch for the settings s; whether a METAR came
@@ -230,6 +280,8 @@ static bool update(const settings_t *s)
         if (!same) {
             memset(s_arr, 0, SAMPLES * sizeof(*s_arr));
             memset(s_dep, 0, SAMPLES * sizeof(*s_dep));
+            s_n_rwy = 0;
+            s_rwy_for[0] = '\0';
         }
         w.landing = same ? s_wx.landing : 0;
         w.departing = same ? s_wx.departing : 0;
@@ -242,7 +294,22 @@ static bool update(const settings_t *s)
     } else if (!s_wx.valid) {
         strlcpy(s_wx.detail, w.detail[0] ? w.detail : "No answer from aviationweather.gov", sizeof(s_wx.detail));
     }
+    const bool need_rwy = ok && strcmp(s_rwy_for, w.station) != 0;
     xSemaphoreGive(s_lock);
+
+    // The station's runways, once; a failure tries again with the next METAR
+    if (need_rwy) {
+        runway_t rw[RUNWAYS];
+        const int n = fetch_runways(w.station, rw);
+        ESP_LOGI(TAG, "%s: %d runways", w.station, n);
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        if (n >= 0 && strcmp(s_wx.station, w.station) == 0) {
+            memcpy(s_rwy, rw, n * sizeof(*rw));
+            s_n_rwy = n;
+            strlcpy(s_rwy_for, w.station, sizeof(s_rwy_for));
+        }
+        xSemaphoreGive(s_lock);
+    }
     return ok;
 }
 
@@ -311,20 +378,47 @@ void weather_get(weather_t *out)
 
 // ---------------------------------------------------------------- the runway
 
-// a's track into ring: one sample an aircraft, the newest, or over the oldest
-static void sample(sample_t ring[SAMPLES], const aircraft_t *a, int64_t now)
+// a's track d2 from the station into ring: one sample an aircraft, the
+// nearest it has come, or over the oldest
+static void sample(sample_t ring[SAMPLES], const aircraft_t *a, float d2, int64_t now)
 {
     sample_t *slot = &ring[0];
     for (int k = 0; k < SAMPLES; k++) {
         if (strcmp(ring[k].hex, a->hex) == 0) {
+            if (now - ring[k].at_us <= SAMPLE_KEEP_US && ring[k].d2 < d2) return;
             slot = &ring[k];
             break;
         }
         if (ring[k].at_us < slot->at_us) slot = &ring[k];
     }
     strlcpy(slot->hex, a->hex, sizeof(slot->hex));
+    slot->d2 = d2;
     slot->track = a->track_deg;
     slot->at_us = now;
+}
+
+// The runway along a mean track of deg true: the station's nearest it
+// within RUNWAY_SNAP_DEG, or 0; until they come, the track rounded
+static int runway_along(double deg)
+{
+    if (!s_rwy_for[0] || !s_n_rwy) {
+        const int r = (int)lround(fmod(deg + 360, 360) / 10);
+        return r == 0 ? 36 : r;
+    }
+    int best = 0;
+    double best_off = RUNWAY_SNAP_DEG;
+    for (int k = 0; k < s_n_rwy; k++) {
+        const double lo_off = fabs(remainder(deg - s_rwy[k].deg, 360)), hi_off = 180 - lo_off;
+        if (lo_off <= best_off) {
+            best_off = lo_off;
+            best = s_rwy[k].lo;
+        }
+        if (hi_off <= best_off) {
+            best_off = hi_off;
+            best = s_rwy[k].hi;
+        }
+    }
+    return best;
 }
 
 // The runway the recent samples agree on, 1..36, or 0
@@ -340,8 +434,7 @@ static int runway(const sample_t ring[SAMPLES], int64_t now)
         n++;
     }
     if (n < 2 || hypot(sx, sy) / n < RUNWAY_AGREE) return 0;
-    const int rwy = (int)lround(fmod(atan2(sx, sy) * 180 / M_PI + 360, 360) / 10);
-    return rwy == 0 ? 36 : rwy;
+    return runway_along(atan2(sx, sy) * 180 / M_PI);
 }
 
 void weather_traffic(const aircraft_t *list, int n)
@@ -358,8 +451,9 @@ void weather_traffic(const aircraft_t *list, int n)
             }
             if (a->alt_ft - s_st_elev_ft > RUNWAY_AGL_FT || abs(a->vs_fpm) < RUNWAY_VS_FPM) continue;
             const double dx = lon_diff(a->lon, s_st_lon) * 60 * coslat, dy = (a->lat - s_st_lat) * 60;
-            if (dx * dx + dy * dy > RUNWAY_NM * RUNWAY_NM) continue;
-            sample(a->vs_fpm < 0 ? s_arr : s_dep, a, now);
+            const double d2 = dx * dx + dy * dy;
+            if (d2 > RUNWAY_NM * RUNWAY_NM) continue;
+            sample(a->vs_fpm < 0 ? s_arr : s_dep, a, (float)d2, now);
         }
         s_wx.landing = runway(s_arr, now);
         s_wx.departing = runway(s_dep, now);

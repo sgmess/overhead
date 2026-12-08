@@ -9,7 +9,8 @@
 // METARs (free, no key): settings()->wx_station, or the nearest station
 // reporting to the centre. Fetched every WEATHER_EVERY_S, and at once when
 // the station or the centre changes. With it, the runway in use there, from
-// the traffic: which way the aircraft low over it are landing and taking off.
+// the traffic: which way the aircraft low over it are landing and taking off,
+// along one of its runways (from aviationweather.gov's airport data).
 
 #define WEATHER_EVERY_S (15 * 60)
 #define WEATHER_OLD_MIN 90 // a report this old shows as out of date
