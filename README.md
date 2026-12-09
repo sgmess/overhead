@@ -57,8 +57,9 @@ point on a radar scope.
   other, from the transponder's emitter category) and altitude band. The
   count then reads "12 of 30 aircraft"; emergencies always show.
 - Brightness, with dimming from sunset to sunrise at the radar centre or
-  between set times, and the screen fully off overnight if wanted: a touch
-  wakes it (and does nothing else), and it goes off again two minutes later.
+  between set times, and the screen fully off overnight or all weekend if
+  wanted: a touch wakes it (and does nothing else), and it goes off again
+  two minutes later.
 - Traffic stats on the configuration page: today's aircraft seen, military,
   the busiest hour, the highest and fastest, the top airlines and types (by
   name, "Boeing 787-8 Dreamliner"), the rarest types here (with the latest of
@@ -176,7 +177,7 @@ every other source are used is in [docs/DATA.md](docs/DATA.md).
 | --- | --- |
 | [docs/BUILDING.md](docs/BUILDING.md) | Building and flashing, releases and the web flasher, updates over WiFi, the host tests, debug builds and the display benchmark |
 | [docs/DATA.md](docs/DATA.md) | Routes, owners, photos, airlines and flags; AeroDataBox flight details and its credits; the weather and runway in use; OpenAIP airspace |
-| [docs/ALERTS-AND-STATS.md](docs/ALERTS-AND-STATS.md) | Clock and dimming, the screen off overnight, the overhead, emergency and watchlist alerts, the statistics and the overhead log |
+| [docs/ALERTS-AND-STATS.md](docs/ALERTS-AND-STATS.md) | Clock and dimming, the screen off overnight or at weekends, the overhead, emergency and watchlist alerts, the statistics and the overhead log |
 | [docs/TAB5.md](docs/TAB5.md) | The Tab5's layout and display pipeline, internal RAM, ESP-IDF 6.1, the C6 firmware, the battery |
 | [docs/CODE.md](docs/CODE.md) | What each source file does, how settings are saved, how the radar is drawn |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Every display and memory experiment, the results, and what was decided |

@@ -52,6 +52,7 @@ typedef struct {
     bool show_centrelines; // extended runway centrelines at the major airfields
     bool sleep;         // backlight off from sleep_from to sleep_to, waking on a touch
     int sleep_from, sleep_to; // minutes after local midnight, 0..1439
+    bool sleep_weekend; // backlight off all Saturday and Sunday too, waking on a touch
     char adb_key[65];   // AeroDataBox, direct; empty: no flight times or aircraft details
     int adb_daily;      // AeroDataBox credits to spend a day at most, ADB_DAILY_MIN..ADB_DAILY_MAX
     char watch[100];    // watchlist: types, registrations, callsigns or addresses, "A388, G-XLEA, RRR*"

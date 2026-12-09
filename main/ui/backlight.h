@@ -4,8 +4,8 @@
 
 // Backlight level from the settings: the day brightness, or the night one
 // while dimmed (sunset to sunrise at the radar centre, or between two local
-// times), or off while asleep (between the sleep times, once nobody has
-// touched the screen for a couple of minutes).
+// times), or off while asleep (between the sleep times, or all weekend, once
+// nobody has touched the screen for a couple of minutes).
 
 #include <stdint.h>
 

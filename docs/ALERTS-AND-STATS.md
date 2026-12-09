@@ -2,7 +2,7 @@
 
 # Clock, dimming, alerts and statistics
 
-The clock and night dimming, the screen off overnight, the overhead,
+The clock and night dimming, the screen off overnight or at weekends, the overhead,
 emergency and watchlist alerts and the chime, and the statistics and
 overhead log on the configuration page.
 
@@ -33,10 +33,14 @@ alert for everything. A watched aircraft shows whatever the display filter
 says, as an emergency does; its banner comes after an emergency's and an
 overhead alert's, since it can stay in range for many minutes.
 
-## Screen off overnight
+## Screen off overnight or at weekends
 
 With "Screen off overnight", the backlight goes off between the set times
 once nobody has touched the screen for two minutes (LVGL's own idle time).
+"Screen off all weekend" does the same all Saturday and Sunday, by local
+time. With both, the overnight switch is called "Screen off weekday nights",
+since the weekend nights are off anyway: the screen is off from Friday
+night until Monday morning.
 While it is off, a transparent layer over everything takes the waking touch,
 so it can't also select an aircraft or step the range. Alerts neither wake
 it nor chime meanwhile. The configuration page's sliders still preview.

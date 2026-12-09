@@ -95,7 +95,7 @@ airfields) is drawn once per range into a PSRAM image and copied each frame.
 Drawing about 4,000 outline segments every second took a frame from about
 100 ms to 400 ms at 100 NM; with the image, frames are 25–65 ms.
 Nothing of the radar is redrawn while the settings screen covers it or the
-screen is off overnight, and labels and colours are only set when they
+screen is off, and labels and colours are only set when they
 change, since LVGL redraws an object whenever either is set. On the Tab5 the
 radar keeps the display busy about 12–15% of the time with the sweep off
 and about 25–29% with it on (a turn every 8 s, drawn in four segments);

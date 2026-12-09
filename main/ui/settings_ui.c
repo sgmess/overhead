@@ -99,6 +99,7 @@ typedef struct {
 static ui_t *s_ui;
 static lv_obj_t *s_root, *s_col, *s_msgbox;
 static lv_obj_t *s_dim_times, *s_sleep_times;
+static lv_obj_t *s_sleep_label, *s_sleep_hint; // "Screen off overnight", or weekday nights with the weekend
 static lv_obj_t *s_filter_warn; // shown while the altitude limits cross
 // Brightness: the quick slider first, then the day and night levels it
 // moves, whichever is in use (pointers into s_ui)
@@ -151,6 +152,9 @@ static void show_dependent(void)
 {
     lv_obj_set_hidden(s_dim_times, s_ui->edit.dim_mode != 2);
     lv_obj_set_hidden(s_sleep_times, !s_ui->edit.sleep);
+    // The weekend is off all day, so the nights only matter on weekdays
+    lv_label_set_text(s_sleep_label, s_ui->edit.sleep_weekend ? "Screen off weekday nights" : "Screen off overnight");
+    lv_obj_set_hidden(s_sleep_hint, !s_ui->edit.sleep && !s_ui->edit.sleep_weekend);
     // Without dimming, the quick slider is the one brightness there is
     lv_obj_set_hidden(s_day->row, s_ui->edit.dim_mode == 0);
     lv_obj_set_hidden(s_night->row, s_ui->edit.dim_mode == 0);
@@ -570,12 +574,15 @@ static lv_obj_t *button(lv_obj_t *parent, const char *text, lv_event_cb_t cb)
     return b;
 }
 
-static void add_switch(const char *text, bool *field)
+// A switch for field; its label
+static lv_obj_t *add_switch(const char *text, bool *field)
 {
-    lv_obj_t *sw = lv_switch_create(row(s_col, text));
+    lv_obj_t *r = row(s_col, text);
+    lv_obj_t *sw = lv_switch_create(r);
     lv_obj_set_size(sw, SWITCH_W, SWITCH_H);
     if (*field) lv_obj_add_state(sw, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw, on_switch, LV_EVENT_VALUE_CHANGED, new_bind(B_BOOL, field));
+    return lv_obj_get_child(r, 0);
 }
 
 static lv_obj_t *dropdown(lv_obj_t *parent, const char *options, int selected, bind_t *b)
@@ -764,12 +771,13 @@ static void build(void)
     add_choice_in(s_dim_times, "From", &s_ui->edit.dim_from, half_hours, hh_ptrs, 48, " min");
     add_choice_in(s_dim_times, "Until", &s_ui->edit.dim_to, half_hours, hh_ptrs, 48, " min");
     s_night = add_slider("Night brightness", &s_ui->edit.dim_brightness, 1, 100, true);
-    add_switch("Screen off overnight", &s_ui->edit.sleep);
+    s_sleep_label = add_switch("Screen off overnight", &s_ui->edit.sleep);
     s_sleep_times = box(s_col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_sleep_times, GAP, 0);
     add_choice_in(s_sleep_times, "From", &s_ui->edit.sleep_from, half_hours, hh_ptrs, 48, " min");
     add_choice_in(s_sleep_times, "Until", &s_ui->edit.sleep_to, half_hours, hh_ptrs, 48, " min");
-    label(s_sleep_times, "Off two minutes after the last touch; a touch wakes it.", &F_HEAD, C_DIM);
+    add_switch("Screen off all weekend", &s_ui->edit.sleep_weekend);
+    s_sleep_hint = label(s_col, "Off two minutes after the last touch; a touch wakes it.", &F_HEAD, C_DIM);
     add_choice("Clock", &s_ui->edit.clock, CLOCK_V, CLOCK_N, 3, "");
     add_timezone();
 #if BOARD_CAN_ROTATE

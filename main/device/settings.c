@@ -69,6 +69,7 @@ void settings_defaults(settings_t *out)
         .sleep = false,
         .sleep_from = 23 * 60,
         .sleep_to = 7 * 60,
+        .sleep_weekend = false,
         .adb_daily = 100,
         .show_weather = true,
     };
@@ -229,6 +230,7 @@ void settings_load(void)
         get_bool(h, "sleep", &s.sleep);
         get_int(h, "sleep_from", &s.sleep_from);
         get_int(h, "sleep_to", &s.sleep_to);
+        get_bool(h, "sleep_wkend", &s.sleep_weekend);
         get_str(h, "adb_key", s.adb_key, sizeof(s.adb_key));
         get_int(h, "adb_daily", &s.adb_daily);
         get_str(h, "watch", s.watch, sizeof(s.watch));
@@ -304,6 +306,7 @@ static esp_err_t store_unlocked(const settings_t *s)
     if (err == ESP_OK) err = nvs_set_u8(h, "sleep", s->sleep);
     if (err == ESP_OK) err = nvs_set_i32(h, "sleep_from", s->sleep_from);
     if (err == ESP_OK) err = nvs_set_i32(h, "sleep_to", s->sleep_to);
+    if (err == ESP_OK) err = nvs_set_u8(h, "sleep_wkend", s->sleep_weekend);
     if (err == ESP_OK) err = nvs_set_str(h, "adb_key", s->adb_key);
     if (err == ESP_OK) err = nvs_set_i32(h, "adb_daily", s->adb_daily);
     if (err == ESP_OK) err = nvs_set_str(h, "watch", s->watch);

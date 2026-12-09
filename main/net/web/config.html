@@ -344,13 +344,15 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
     </div>
     <p class="hint" id="dim-hint">Sunset and sunrise are worked out for the radar centre. Moving a slider shows that level on the
       screen for a few seconds.</p>
-    <label class="check"><input type="checkbox" id="sleep"> Screen off overnight</label>
+    <label class="check"><input type="checkbox" id="sleep"> <span id="sleep-label">Screen off overnight</span></label>
     <div class="row" id="sleep-times">
       <div><label for="sleep_from">From</label><input type="time" id="sleep_from"></div>
       <div><label for="sleep_to">Until</label><input type="time" id="sleep_to"></div>
     </div>
+    <label class="check"><input type="checkbox" id="sleep_weekend"> Screen off all weekend</label>
     <p class="hint" id="sleep-hint">The backlight goes off two minutes after the screen was last touched. A touch turns it back
-      on, and does nothing else. Alerts don't wake it or chime while it's off.</p>
+      on, and does nothing else. Alerts don't wake it or chime while it's off. All weekend is Saturday and Sunday, local
+      time: with the nights too, it is off from Friday night until Monday morning.</p>
 
     <label for="clock">Clock</label>
     <select id="clock">
@@ -424,7 +426,7 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
 const $ = id => document.getElementById(id);
 const FIELDS = ['range_idx', 'max_labels', 'feed', 'fetch_s', 'rotation', 'batt_shutdown_mv', 'dim_mode', 'clock',
                 'trail_s', 'alert_nm10', 'alert_ft', 'filter_min_ft', 'filter_max_ft', 'adb_daily'];
-const CHECKS = ['sleep', 'sweep', 'show_ground', 'batt_auto_off', 'show_airspace', 'show_airfields', 'show_military', 'show_route',
+const CHECKS = ['sleep', 'sleep_weekend', 'sweep', 'show_ground', 'batt_auto_off', 'show_airspace', 'show_airfields', 'show_military', 'show_route',
                 'alert', 'alert_sound', 'show_vector', 'emerg_alert', 'show_centrelines', 'watch_military', 'watch_new_type', 'show_weather', 'card_look'];
 const SLIDERS = ['brightness', 'dim_brightness'];
 let map, pin, keyCleared = false, adbKeyCleared = false;
@@ -512,7 +514,7 @@ function showStatus(j) {
     : o.state === 'loading' ? 'Loading from OpenAIP'
     : o.state === 'error' ? 'Failed: ' + o.detail
     : o.detail || 'Off']);
-  rows.push(['Screen', j.asleep ? 'Off for the night; a touch wakes it' : j.dimmed ? 'Dimmed for the night' : 'On']);
+  rows.push(['Screen', j.asleep ? 'Off; a touch wakes it' : j.dimmed ? 'Dimmed for the night' : 'On']);
   fillList($('status'), rows);
   showToday(j.stats);
   $('wifi').textContent = 'Connected to ' + j.settings.ssid + '.';
@@ -739,7 +741,9 @@ function showDim() {
 
 function showSleep() {
   $('sleep-times').classList.toggle('hidden', !$('sleep').checked);
-  $('sleep-hint').classList.toggle('hidden', !$('sleep').checked);
+  $('sleep-hint').classList.toggle('hidden', !$('sleep').checked && !$('sleep_weekend').checked);
+  // The weekend is off all day, so the nights only matter on weekdays
+  $('sleep-label').textContent = $('sleep_weekend').checked ? 'Screen off weekday nights' : 'Screen off overnight';
 }
 
 function showTz() {
@@ -908,6 +912,7 @@ $('ota-install').onclick = async () => {
 $('batt_auto_off').onchange = e => { $('batt_shutdown_mv').disabled = !e.target.checked; };
 $('dim_mode').onchange = showDim;
 $('sleep').addEventListener('change', showSleep);
+$('sleep_weekend').addEventListener('change', showSleep);
 $('tz-select').onchange = showTz;
 for (const id of SLIDERS) $(id).oninput = () => preview(id);
 $('lat').onchange = $('lon').onchange = placePin;

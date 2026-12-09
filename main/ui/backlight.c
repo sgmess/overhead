@@ -47,6 +47,19 @@ static bool between(int m, int from, int to)
     return from <= to ? m >= from && m < to : m >= from || m < to;
 }
 
+// Whether s has the screen off now: between the sleep times, or all
+// Saturday and Sunday (local); never before the clock is set. With both,
+// it is off from Friday night until Monday morning.
+static bool sleep_time(const settings_t *s)
+{
+    const time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    if (tm.tm_year < 120) return false;
+    if (s->sleep_weekend && (tm.tm_wday == 0 || tm.tm_wday == 6)) return true;
+    return s->sleep && between(tm.tm_hour * 60 + tm.tm_min, s->sleep_from, s->sleep_to);
+}
+
 bool backlight_night(void)
 {
     const settings_t *s = settings();
@@ -66,11 +79,9 @@ bool backlight_night(void)
 bool backlight_update(bool alert, uint32_t idle_ms)
 {
     const settings_t *s = settings();
-    const int m = local_minutes(time(NULL));
     const bool preview = s_preview >= 0 && esp_timer_get_time() < s_preview_until_us;
     // Off whatever is overhead: it's for a bedroom. The page's slider still shows.
-    const bool asleep = s->sleep && m >= 0 && between(m, s->sleep_from, s->sleep_to) && idle_ms >= WAKE_MS &&
-                        !preview;
+    const bool asleep = sleep_time(s) && idle_ms >= WAKE_MS && !preview;
     int level = s->brightness;
     if (preview) {
         level = s_preview;

@@ -422,6 +422,7 @@ static esp_err_t on_state(httpd_req_t *req)
     cJSON_AddBoolToObject(set, "sleep", s->sleep);
     cJSON_AddNumberToObject(set, "sleep_from", s->sleep_from);
     cJSON_AddNumberToObject(set, "sleep_to", s->sleep_to);
+    cJSON_AddBoolToObject(set, "sleep_weekend", s->sleep_weekend);
     cJSON_AddBoolToObject(set, "has_adb_key", s->adb_key[0] != '\0'); // nor this one
     cJSON_AddNumberToObject(set, "adb_daily", s->adb_daily);
     cJSON_AddStringToObject(set, "watch", s->watch);
@@ -567,6 +568,7 @@ static esp_err_t on_settings(httpd_req_t *req)
     take_bool(json, "sleep", &s.sleep);
     take_int(json, "sleep_from", &s.sleep_from);
     take_int(json, "sleep_to", &s.sleep_to);
+    take_bool(json, "sleep_weekend", &s.sleep_weekend);
     take_int(json, "adb_daily", &s.adb_daily);
     take_bool(json, "watch_military", &s.watch_military);
     take_bool(json, "watch_new_type", &s.watch_new_type);
