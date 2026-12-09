@@ -209,6 +209,30 @@ Tried on adapter 0.6.4, landscape, scrolling the settings:
   `~0.6`. It still needs the `-Wno-error=cpp` workaround, now in the top-level
   `CMakeLists.txt` for that board alone.
 
+### Adapter 0.8 (9 Dec 2026): kept, with the buffer resized
+
+- **What:** `esp_lvgl_adapter` 0.7.9 → 0.8.0~1 on the Tab5, and 0.6.4 →
+  0.8.0~1 on the 3.4C with Waveshare's BSP 3.0.2, which needs it. The 3.4C's
+  `-Wno-error=cpp` workaround went with 0.6.
+- **Memory:** 0.8 sizes a rotated partial draw buffer by the width as drawn
+  (1280 in landscape), where 0.7 used the panel's (720). The same 40 lines
+  became 102 KB of internal RAM, 45 KB more, which is what 0.8 first cost.
+  `boards/tab5/board/board.c` now asks for 22 lines in landscape and 40 in
+  portrait, the 57 KB it had: internal heap free 116 KB on 0.8 against
+  115 KB on 0.7.9.
+- **Speed:** debug builds back to back, landscape:
+
+| Scene | 0.7.9 fps | 0.8.0~1 fps |
+| --- | --- | --- |
+| `settings` | 15.6 | 15.6 |
+| `scope` | 12.2 | 13.2 |
+| `radar` | 2.2 | 2.3 |
+| `big` | 2.4 | 2.4 |
+
+- **Freezes:** none in 15 minutes with the sweep on, nor in 25 minutes of
+  the 2-segment stress test (with the 40-line buffer), on the patched PPA
+  driver.
+
 ### LVGL drawing threads (18 Oct 2026): one on the Tab5
 
 `CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT`, back to back on adapter 0.7.3:
@@ -489,14 +513,14 @@ Covered in [TAB5.md](TAB5.md); listed here so they aren't undone:
   segments each frame took 100–400 ms at 100 NM; copying the image takes
   25–65 ms.
 
-## Components (checked 18 Oct 2026)
+## Components (checked 9 Dec 2026)
 
 | Component | In use | Newest | Notes |
 | --- | --- | --- | --- |
-| ESP-IDF | 6.1 | 6.1 | No 6.1.x patch release yet |
+| ESP-IDF | 6.1.1 | 6.1.1 | Since 9 Dec 2026; the Tab5's PPA patch still needed |
 | LVGL | 9.6.0~1 | 9.6.0~1 | — |
-| esp_lvgl_adapter | 0.7.3 Tab5, 0.6.4 3.4C | 0.7.3 | The 3.4C's BSP pins `~0.6` |
-| m5stack_tab5(_noglib) | 1.3.2 | 1.3.2 | 1.3.2 releases the LCD reset before detection, which our board code also does |
-| waveshare/esp32_p4_wifi6_touch_lcd_xc | 3.0.1 | 3.0.1 | — |
-| esp_hosted | 2.12.13 | 3.0.9 | The host's major version must match the C6 firmware (2.12.6 on the Tab5); 3.x means updating the C6 first |
+| esp_lvgl_adapter | 0.8.0~1 | 0.8.0~1 | Since 9 Dec 2026, both boards |
+| m5stack_tab5(_noglib) | 1.3.4 | 1.3.4 | 1.3.2 releases the LCD reset before detection, which our board code also does |
+| waveshare/esp32_p4_wifi6_touch_lcd_xc | 3.0.2 | 3.0.2 | Needs adapter 0.8 |
+| esp_hosted | 2.13.1 | 3.0.9 | The host's major version must match the C6 firmware (2.12.6 on the Tab5); 3.x means updating the C6 first |
 | esp_wifi_remote, mdns, cJSON | current | — | — |

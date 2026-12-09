@@ -53,7 +53,12 @@ static void wait_for_touch_controller(void)
 // buffers (CONFIG_BSP_LCD_DPI_BUFFER_NUMS=3): 16.7 fps, and 40 KB more
 // internal RAM free. Portrait goes from 27 fps to 20.5. With one LVGL
 // drawing thread (sdkconfig.defaults.tab5), landscape is 20.8.
-#define DRAW_BUF_LINES 40 // of the panel's native 720-pixel width: 57 KB internal
+// The draw buffer, in internal RAM: 40 lines of the panel's native 720-pixel
+// width, 57 KB. Adapter 0.8 counts its lines across the screen as drawn, 1280
+// wide in landscape, so there it gets 22 of them: the same memory, and the
+// strips 0.7 drew (it sized the buffer by the native width whatever the
+// rotation)
+#define DRAW_BUF_PIXELS (BSP_LCD_H_RES * 40)
 
 #define ST7121_LANE_MBPS 965 // the BSP's, private to it, for revision 3's panel
 
@@ -105,7 +110,9 @@ void board_display_start(int rotation_deg)
             .rotation = rotation,
             .hor_res = BSP_LCD_H_RES,
             .ver_res = BSP_LCD_V_RES,
-            .buffer_height = DRAW_BUF_LINES,
+            .buffer_height = DRAW_BUF_PIXELS / (rotation == ESP_LV_ADAPTER_ROTATE_90 || rotation == ESP_LV_ADAPTER_ROTATE_270
+                                                    ? BSP_LCD_V_RES
+                                                    : BSP_LCD_H_RES),
             .use_psram = false,
             .enable_ppa_accel = false,
             .require_double_buffer = false,

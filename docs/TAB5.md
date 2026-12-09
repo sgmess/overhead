@@ -93,12 +93,13 @@ whatever the setting (a bug), and with "active low" honoured, 2.x holds the
 C6 in reset. TLS buffers moved to PSRAM because 2.x uses more internal RAM.
 The P4 3.4C made the same move in October 2026, when its C6 was updated to
 2.x. Its pins are esp_hosted's defaults, so it needs no board option, and its
-TLS buffers are in PSRAM too. Its Waveshare BSP pins esp_lvgl_adapter to
-0.6, which includes LVGL 9.6's deprecated `src/` headers; their `#warning`
-is an error under IDF 6.1, so the top-level CMakeLists keeps it a warning
-in that component alone. The Tab5 uses the adapter's 0.7, which doesn't.
-Adapter 0.8 (which the 3.4C's BSP needs from 3.0.2) left the Tab5 about
-45 KB less internal RAM free, so both stay where they are for now.
+TLS buffers are in PSRAM too. Both boards use esp_lvgl_adapter 0.8 (since
+December 2026; the 3.4C's BSP 3.0.2 needs it), and the 3.4C's 0.6 before
+it included LVGL 9.6's deprecated `src/` headers, whose `#warning` needed
+letting through. 0.8 sizes a rotated partial draw buffer by the width as
+drawn, 1280 in landscape, not the panel's 720, so the Tab5 asks for 22
+lines there and 40 in portrait: the same 57 KB either way
+(`DRAW_BUF_PIXELS` in `boards/tab5/board/board.c`).
 
 **Battery.** The Tab5 only charges while firmware holds the charger's enable
 line (CHG_EN, on the second I/O expander) high, so the firmware turns it on at

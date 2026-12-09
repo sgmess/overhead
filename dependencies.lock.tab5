@@ -292,7 +292,7 @@ dependencies:
       type: service
     version: 1.0.1
   espressif/esp_lvgl_adapter:
-    component_hash: 7bfa668eedea60ef8cca85d374355ee4882a20095d87537b37b96dfca2c94ef8
+    component_hash: d847dad12740c7537d65043171843d70ec490c492c7df9cf3a6915d85f761c37
     dependencies:
     - name: espressif/button
       registry_url: https://components.espressif.com
@@ -328,7 +328,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 0.7.9
+    version: 0.8.0~1
   espressif/esp_mmap_assets:
     component_hash: 42310c362596de2a37248c2937b1754bc29cd0356b9839e2a77cf791e6bcdde1
     dependencies:
@@ -705,6 +705,6 @@ direct_dependencies:
 - espressif/mdns
 - idf
 - lvgl/lvgl
-manifest_hash: 0317967b04e226d11695d29a9b59e1a067f68241ca6e4bce26d5085816b5ca52
+manifest_hash: c316aa1a7998b7370674883e32dcc6b909a06ff646ead42133af2c0e5377e8d0
 target: esp32p4
 version: 3.0.0

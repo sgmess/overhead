@@ -59,7 +59,7 @@ so a file can move between folders without its users changing.
 | `boards/tab5/esp_driver_ppa/` | IDF's PPA driver with the rotation-hang fix, for the Tab5 only |
 
 The P4 3.4C and Tab5 BSPs come from the component registry
-(`waveshare/esp32_p4_wifi6_touch_lcd_xc` 3.0.1, `espressif/m5stack_tab5_noglib` 1.3.4),
+(`waveshare/esp32_p4_wifi6_touch_lcd_xc` 3.0.2, `espressif/m5stack_tab5_noglib` 1.3.4),
 each fetched only for its own board.
 
 ## Settings

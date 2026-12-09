@@ -1,7 +1,7 @@
 dependencies:
   idf: ">=6.1.1"
   waveshare/esp32_p4_wifi6_touch_lcd_xc:
-    version: "3.0.1"
+    version: "3.0.2"
     public: true
   # WiFi through the ESP32-C6 over SDIO. The host side must match the
   # esp_hosted major version on the C6, which was updated to 2.x (October

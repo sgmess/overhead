@@ -10,11 +10,11 @@ dependencies:
   # esp_lvgl_port: it rotates for landscape far faster (main/ui bench:
   # esp_lvgl_port managed 12 fps scrolling the settings, rotating each
   # 24-line strip and copying it in turn)
-  # 0.7 builds against LVGL 9.6's headers without warnings, and fixes races
-  # in the tear-avoiding modes; the 3.4C's BSP still pins 0.6. 0.8 left about
-  # 45 KB less internal RAM free (Dec 2026), so not yet.
+  # 0.8: LVGL's tick pulled, not a periodic timer, and rotated partial
+  # buffers sized by the rotated width (board.c's DRAW_BUF_PIXELS); the
+  # 3.4C's BSP needs it too.
   espressif/esp_lvgl_adapter:
-    version: "~0.7"
+    version: "~0.8"
     public: true
   # WiFi through the ESP32-C6 over SDIO. The host side must match the
   # esp_hosted major version on the C6: this Tab5's C6 was updated to 2.12.6
