@@ -8,7 +8,7 @@ performance experiment is in [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Build and flash
 
-Needs ESP-IDF 6.1.0 exactly for the Tab5: it builds a patched copy of IDF's
+Needs ESP-IDF 6.1.1 exactly for the Tab5: it builds a patched copy of IDF's
 PPA driver, which stops the build on any other version until it is checked
 against it (`boards/tab5/esp_driver_ppa/README.md`). Each board has its own build directory, `sdkconfig.<board>`
 and `dependencies.lock.<board>`, so building one never changes the other's

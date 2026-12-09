@@ -410,15 +410,24 @@ for IDF, which always applies the workaround.
   hours of running with the sweep off. Not a regression of adapter 0.7.3:
   0.6.4 froze the same way.
 
-**Fix.** `boards/tab5/esp_driver_ppa/` is IDF 6.1's PPA driver with the
-patch's one change applied by hand (the patch was written for IDF 6.0). As a
-component of the Tab5's board directory it replaces IDF's own for that build
-only; the 3.4C doesn't rotate. After it, the sweep drawn in the scope, which
+**Fix.** `boards/tab5/esp_driver_ppa/` is IDF's PPA driver (6.1.1's since
+December 2026) with the patch's one change applied by hand (the patch was
+written for IDF 6.0). As a component of the Tab5's board directory it
+replaces IDF's own for that build only; the 3.4C doesn't rotate. After it, the sweep drawn in the scope, which
 had frozen within seconds of every boot, ran without a freeze, and the
 release candidate (8 line segments) ran with the sweep on for over 6 hours
 without a freeze. Its one restart, early on, came as the host computer went
 to sleep, and it cleared the freeze-restart count, which a watchdog restart
 or a crash keeps: a chip reset over USB, not the firmware.
+
+**IDF 6.1.1 (9 December 2026).** 6.1.1 corrected IDF's condition for 90°
+and 270° rotations, and esp_lvgl_adapter now says 6.1.1 needs no patch. On
+the Tab5 it still does. With the sweep drawn in 2 line segments
+(`SWEEP_SEGS` in `main/ui/radar_priv.h`) and on, in landscape, 6.1.0's own
+driver froze within seconds of every boot (11 watchdog restarts in a few
+minutes), and so did 6.1.1's; 6.1.1's with the change ran 25 minutes without
+a freeze. So the copy was redone from 6.1.1, and that test is how to check
+the next IDF (`boards/tab5/esp_driver_ppa/README.md`).
 
 **Safety net.** `main/device/display_watch.c` restarts the device if the
 display lock can't be had for 15 s, and counts those restarts since power-on

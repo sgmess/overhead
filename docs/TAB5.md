@@ -23,10 +23,10 @@ with one thread on the Tab5, not two: two scrolled at 16.8 fps. LVGL's PPA
 renderer was slower than drawing in software. The BSP is the variant without
 its own LVGL layer (`m5stack_tab5_noglib`).
 The P4's PPA, which does the rotation, can hang for good on some rotations
-(a hardware bug), freezing the screen; IDF 6.1's workaround didn't cover the
-Tab5's flushes. `boards/tab5/esp_driver_ppa/` is IDF's PPA driver with the
-fix esp_lvgl_adapter ships as an IDF patch, and replaces IDF's own in the
-Tab5 build. As a safety net on both boards, `main/device/display_watch.c`
+(a hardware bug), freezing the screen; IDF's workaround doesn't cover the
+Tab5's flushes, 6.1.1's corrected one included. `boards/tab5/esp_driver_ppa/`
+is IDF's PPA driver with the fix esp_lvgl_adapter shipped as an IDF patch,
+and replaces IDF's own in the Tab5 build. As a safety net on both boards, `main/device/display_watch.c`
 restarts the device if the display stays frozen for 15 s, and `/api/state`
 counts those restarts since power-on (`display_restarts`). The adapter
 draws rotated but passes touches on as the panel reports them, portrait, so
@@ -70,7 +70,8 @@ From PSRAM, IDF copies it 32 bytes at a time with the caches paused for each,
 which starved the C6's link until the download died (v0.1.1's updater). A
 2 MB update now takes about 12 s.
 
-**ESP-IDF 6.1.** Moved from 5.5.5 on 12 October 2026. What it took:
+**ESP-IDF 6.1.** Moved from 5.5.5 on 12 October 2026, and to 6.1.1 on
+9 December 2026. What 6.1 took:
 cJSON from the registry (`espressif/cjson`, IDF dropped its own); certificate
 checks in software (`MBEDTLS_HARDWARE_ECDSA_VERIFY=n`), because 6.1's PSA
 driver uses the ECDSA peripheral this rev v1.x P4 lacks and every
@@ -82,7 +83,8 @@ timezone works with it.
 
 **C6 firmware.** The host's esp_hosted major version must match the one on
 the C6; the boot log prints the C6's (`net: co-processor esp_hosted
-firmware ...`). This Tab5's C6 runs 2.12.6, so its build uses esp_hosted 2.12
+firmware ...`). This Tab5's C6 runs 2.12.6, so its build uses esp_hosted 2.x
+(2.13 since v1.0.13, which warns at boot that the C6 is older but works)
 and esp_wifi_remote 1.6. A 1.4 host against it asserts in `netif_add` when
 connecting. Two Tab5 settings changed with 2.x. The SDIO pins come from
 esp_hosted's own Tab5 board option, because 2.x ignores the pin options set
@@ -95,6 +97,8 @@ TLS buffers are in PSRAM too. Its Waveshare BSP pins esp_lvgl_adapter to
 0.6, which includes LVGL 9.6's deprecated `src/` headers; their `#warning`
 is an error under IDF 6.1, so the top-level CMakeLists keeps it a warning
 in that component alone. The Tab5 uses the adapter's 0.7, which doesn't.
+Adapter 0.8 (which the 3.4C's BSP needs from 3.0.2) left the Tab5 about
+45 KB less internal RAM free, so both stay where they are for now.
 
 **Battery.** The Tab5 only charges while firmware holds the charger's enable
 line (CHG_EN, on the second I/O expander) high, so the firmware turns it on at

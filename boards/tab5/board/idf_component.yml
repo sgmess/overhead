@@ -1,17 +1,18 @@
 dependencies:
-  idf: ">=6.1"
+  idf: ">=6.1.1"
   # Detects all three panel revisions at boot: ILI9881C + GT911,
   # ST7123 (Oct 2025) and ST7121 (Apr 2026). The variant without the BSP's
   # own LVGL layer (esp_lvgl_port): the display goes through the adapter.
   espressif/m5stack_tab5_noglib:
-    version: "1.3.2"
+    version: "1.3.4"
     public: true
   # The display through esp_lvgl_adapter, as on the 3.4C, not the BSP's
   # esp_lvgl_port: it rotates for landscape far faster (main/ui bench:
   # esp_lvgl_port managed 12 fps scrolling the settings, rotating each
   # 24-line strip and copying it in turn)
   # 0.7 builds against LVGL 9.6's headers without warnings, and fixes races
-  # in the tear-avoiding modes; the 3.4C's BSP still pins 0.6.
+  # in the tear-avoiding modes; the 3.4C's BSP still pins 0.6. 0.8 left about
+  # 45 KB less internal RAM free (Dec 2026), so not yet.
   espressif/esp_lvgl_adapter:
     version: "~0.7"
     public: true
