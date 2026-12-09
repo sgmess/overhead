@@ -96,17 +96,19 @@ METAR itself. A report 90 minutes old or more, when the fetches have been
 failing or the station has stopped reporting, says so: "2 h old" on the
 radar, "Out of date" on the page. The runway in use comes from the traffic: aircraft within
 6 NM of the station and below 3,000 ft above it, at 80 to 250 kt, climbing
-or descending at 300 fpm or more, over the last 20 minutes. Each aircraft
-counts once, with its track where it came nearest the station: on short
-final, or just after lifting off, before a departure turns onto its route.
-When at least two agree closely, their mean track gives the runway: the
-station's runway along it, within 30°, from aviationweather.gov's airport
-data (fetched once for each station, with no key), so it is only ever one
-that is there; otherwise none. An aircraft whose track is along none of
-them, a light aircraft crossing, isn't counted. The runways' headings are
-true, as the tracks are, so magnetic variation doesn't put it a number out. A runway's left or right of a
-parallel pair isn't told apart: Heathrow's shows as 27. Until the runways
-have come, the mean track rounded is shown instead.
+or descending at 300 fpm or more, seen in the last 20 minutes. Each
+aircraft counts once, with its track where it came nearest the station: on
+short final, or just after lifting off, before a departure turns onto its
+route. That track is a vote for the station's runway along it, within 30°,
+from aviationweather.gov's airport data (fetched once for each station,
+with no key), so it is only ever one that is there. The runway with at
+least two votes, and more than half of them, is the one in use; otherwise
+none. An aircraft whose track is along none of them, a light aircraft
+crossing, doesn't vote. The runways' headings are true, as the tracks are,
+so magnetic variation doesn't put it a number out. A runway's left or
+right of a parallel pair isn't told apart: Heathrow's shows as 27. Until
+the runways have come, it is the mean track rounded, when at least two
+agree closely.
 
 ## Airspace and airfields
 

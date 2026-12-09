@@ -65,6 +65,13 @@ int main(void)
     CHECK(!fetch("", 0, 0, &w, &lat, &lon, &elev) && strstr(w.detail, "No station"), "none near: %s", w.detail);
     g_http = (struct fake_http){.status = 500};
     CHECK(!fetch("EGLL", 0, 0, &w, &lat, &lon, &elev), "an error: none");
+    // aviationweather.gov answers a valid request with no data with 204
+    g_http = (struct fake_http){.status = 204};
+    CHECK(!fetch("", 40.2, -29.7, &w, &lat, &lon, &elev) && g_http.requests == 2 && strstr(w.detail, "No station"),
+          "none near, by 204: looked further out (%d requests), then %s", g_http.requests, w.detail);
+    g_http = (struct fake_http){.status = 204};
+    CHECK(!fetch("ZZZZ", 0, 0, &w, &lat, &lon, &elev) && strstr(w.detail, "No METAR from ZZZZ"), "an unknown station: %s",
+          w.detail);
 
     printf("Changing station (the second review)\n");
     settings_t set = {.show_weather = true, .lat = 51.47, .lon = -0.45};
@@ -140,6 +147,8 @@ int main(void)
     CHECK(fetch_runways("EGSS", rw) == -1, "a failure: -1, to try again");
     g_http = (struct fake_http){.body = "[]", .status = 200};
     CHECK(fetch_runways("XXXX", rw) == 0, "not an airfield: none");
+    g_http = (struct fake_http){.status = 204};
+    CHECK(fetch_runways("ZZZZ", rw) == 0, "none known, by 204: none, not a failure");
 
     printf("The runway in use, along one there\n");
     s_st_lat = 51.8857;
@@ -179,6 +188,42 @@ int main(void)
     aircraft_t sfo[] = {ac("400041", 37.630, -122.340, 1500, 297, -700), ac("400042", 37.635, -122.330, 1800, 299, -750)};
     weather_traffic(sfo, 2);
     CHECK(s_wx.landing == 28, "San Francisco: landing %02d, not 30", s_wx.landing);
+
+    printf("Votes, runway by runway (the sixth review)\n");
+    // Two runways 50 degrees apart: tracks along each, 25 degrees either
+    // side of their mean, agree closely enough to average
+    s_rwy[0] = (runway_t){.deg = 90, .lo = 9, .hi = 27};
+    s_rwy[1] = (runway_t){.deg = 140, .lo = 14, .hi = 32};
+    s_n_rwy = 2;
+    g_now_us += SAMPLE_KEEP_US + 1000000;
+    aircraft_t split[] = {ac("400051", 37.615, -122.420, 1500, 90, -700),
+                          ac("400052", 37.640, -122.410, 1500, 140, -700)};
+    weather_traffic(split, 2);
+    CHECK(s_wx.landing == 0, "one along 09, one along 14: landing %02d, unknown", s_wx.landing);
+    aircraft_t third[] = {ac("400053", 37.616, -122.425, 1600, 92, -700)};
+    weather_traffic(third, 1);
+    CHECK(s_wx.landing == 9, "two of three along 09: landing %02d", s_wx.landing);
+    aircraft_t fourth[] = {ac("400054", 37.645, -122.415, 1600, 138, -700)};
+    weather_traffic(fourth, 1);
+    CHECK(s_wx.landing == 0, "two and two: landing %02d, unknown", s_wx.landing);
+
+    printf("A vote lasts while the aircraft is seen (the sixth review)\n");
+    g_now_us += SAMPLE_KEEP_US + 1000000;
+    // Nearest first, then farther, every five minutes for 25
+    aircraft_t near2[] = {ac("400061", 37.625, -122.385, 600, 270, 1500),
+                          ac("400062", 37.626, -122.386, 700, 272, 1500)};
+    weather_traffic(near2, 2);
+    CHECK(s_wx.departing == 27, "departing %02d", s_wx.departing);
+    aircraft_t far2[] = {ac("400061", 37.660, -122.430, 2500, 200, 400),
+                         ac("400062", 37.662, -122.432, 2600, 205, 400)};
+    for (int i = 0; i < 5; i++) {
+        g_now_us += 5 * 60 * 1000000LL;
+        weather_traffic(far2, 2);
+    }
+    CHECK(s_wx.departing == 27, "25 minutes on, still seen: departing %02d from their nearest", s_wx.departing);
+    g_now_us += SAMPLE_KEEP_US + 1000000;
+    weather_traffic(far2, 0);
+    CHECK(s_wx.departing == 0, "gone for longer than that: departing %02d", s_wx.departing);
 
     printf("Fetching them with the METAR\n");
     forget_station();

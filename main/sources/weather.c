@@ -26,7 +26,8 @@ static const char *TAG = "weather";
 #define RETRY_S 120          // after a failed request
 
 // The runway in use: aircraft within RUNWAY_NM of the station, below
-// RUNWAY_AGL_FT above it, climbing or descending, over the last SAMPLE_KEEP_US.
+// RUNWAY_AGL_FT above it, climbing or descending, seen in the last
+// SAMPLE_KEEP_US.
 // Each one's track where it came nearest: on short final, or just after
 // lifting off, before a departure turns (at Stansted, 22's departures were
 // 20 degrees round by 4 nm, which made them 24 and 25)
@@ -35,10 +36,11 @@ static const char *TAG = "weather";
 #define RUNWAY_VS_FPM 300
 #define SAMPLES 16
 #define SAMPLE_KEEP_US (20 * 60 * 1000000LL)
-#define RUNWAY_AGREE 0.85 // how closely their tracks must agree: the mean resultant length
-// Their mean track names the station's runway nearest it within
-// RUNWAY_SNAP_DEG, so only one that is there; until the runways come, the
-// track rounded
+// Each track is a vote for the station's runway nearest it within
+// RUNWAY_SNAP_DEG, so only one that is there: the runway with at least two,
+// and more than half of them. Until the runways come, the tracks' mean,
+// rounded, when they agree this closely (the mean resultant length)
+#define RUNWAY_AGREE 0.85
 #define RUNWAYS 8
 #define RUNWAY_SNAP_DEG 30
 
@@ -51,7 +53,7 @@ typedef struct {
     char hex[8];
     float track;
     float d2;           // its distance from the station then, squared, in nm
-    int64_t at_us;
+    int64_t seen_us;    // when it was last seen, nearer or not
 } sample_t;
 
 typedef struct {
@@ -120,6 +122,8 @@ static cJSON *get(const char *url)
     const esp_err_t err = esp_http_client_perform(c);
     const int status = esp_http_client_get_status_code(c);
     esp_http_client_cleanup(c);
+    // No data for a valid request (no station there, an unknown one) is 204
+    if (err == ESP_OK && status == 204) return cJSON_CreateArray();
     if (err != ESP_OK || status != 200 || s_resp->overflow) {
         ESP_LOGW(TAG, "%s: %s, HTTP %d%s", url, esp_err_to_name(err), status, s_resp->overflow ? ", too big" : "");
         return NULL;
@@ -378,26 +382,29 @@ void weather_get(weather_t *out)
 
 // ---------------------------------------------------------------- the runway
 
-// a's track d2 from the station into ring: one sample an aircraft, the
-// nearest it has come, or over the oldest
+// a's track d2 from the station into ring: one sample an aircraft, its
+// track where it came nearest, or over the one seen longest ago
 static void sample(sample_t ring[SAMPLES], const aircraft_t *a, float d2, int64_t now)
 {
     sample_t *slot = &ring[0];
     for (int k = 0; k < SAMPLES; k++) {
         if (strcmp(ring[k].hex, a->hex) == 0) {
-            if (now - ring[k].at_us <= SAMPLE_KEEP_US && ring[k].d2 < d2) return;
             slot = &ring[k];
+            if (now - slot->seen_us <= SAMPLE_KEEP_US && slot->d2 < d2) {
+                slot->seen_us = now; // still here: its nearest still counts
+                return;
+            }
             break;
         }
-        if (ring[k].at_us < slot->at_us) slot = &ring[k];
+        if (ring[k].seen_us < slot->seen_us) slot = &ring[k];
     }
     strlcpy(slot->hex, a->hex, sizeof(slot->hex));
     slot->d2 = d2;
     slot->track = a->track_deg;
-    slot->at_us = now;
+    slot->seen_us = now;
 }
 
-// The runway along a mean track of deg true: the station's nearest it
+// The runway along a track of deg true: the station's nearest it
 // within RUNWAY_SNAP_DEG, or 0; until they come, the track rounded
 static int runway_along(double deg)
 {
@@ -424,13 +431,24 @@ static int runway_along(double deg)
 // The runway the recent samples agree on, 1..36, or 0
 static int runway(const sample_t ring[SAMPLES], int64_t now)
 {
+    if (s_rwy_for[0] && s_n_rwy) {
+        // A vote each for the runway along its track. One along none, a
+        // light aircraft crossing, isn't using one.
+        int votes[37] = {0}, n = 0, best = 0;
+        for (int k = 0; k < SAMPLES; k++) {
+            if (!ring[k].hex[0] || now - ring[k].seen_us > SAMPLE_KEEP_US) continue;
+            const int r = runway_along(ring[k].track);
+            if (!r) continue;
+            votes[r]++;
+            n++;
+            if (votes[r] > votes[best]) best = r;
+        }
+        return votes[best] >= 2 && 2 * votes[best] > n ? best : 0;
+    }
     double sx = 0, sy = 0;
     int n = 0;
     for (int k = 0; k < SAMPLES; k++) {
-        if (!ring[k].hex[0] || now - ring[k].at_us > SAMPLE_KEEP_US) continue;
-        // Once the runways are known, one along none of them, a light
-        // aircraft crossing, isn't using one
-        if (s_rwy_for[0] && s_n_rwy && !runway_along(ring[k].track)) continue;
+        if (!ring[k].hex[0] || now - ring[k].seen_us > SAMPLE_KEEP_US) continue;
         const double t = ring[k].track * M_PI / 180;
         sx += sin(t);
         sy += cos(t);
