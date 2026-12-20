@@ -14,11 +14,16 @@ against it (`boards/tab5/esp_driver_ppa/README.md`). Each board has its own buil
 and `dependencies.lock.<board>`, so building one never changes the other's
 settings or component versions. `managed_components/` is shared, though, so
 the first build after switching boards re-fetches the components it needs.
+To update components, delete a board's lock and build it again. Install
+`tools/idf-requirements.txt` into the IDF environment first, as CI does, so
+the component manager is CI's version: another one may hash the manifests
+differently, and the lock's `manifest_hash` with them.
 There is nothing to configure first: WiFi and every radar setting are set on
 the device (see [Setup and settings](../README.md#setup-and-settings)).
 
 ```bash
 . ~/esp/esp-idf/export.sh
+python -m pip install -r tools/idf-requirements.txt   # once per IDF install
 
 # P4 3.4C
 idf.py build flash monitor

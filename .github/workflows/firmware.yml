@@ -47,16 +47,19 @@ jobs:
         with:
           esp_idf_version: v6.1.1
           target: ${{ matrix.target }}
+          # tools/idf-requirements.txt: the component manager as used locally
           command: >-
+            python -m pip install -q -r tools/idf-requirements.txt &&
             idf.py -B build_${{ matrix.board }} -D OVERHEAD_BOARD=${{ matrix.board }} build &&
             idf.py -B build_${{ matrix.board }} merge-bin -o overhead-${{ matrix.board }}-full.bin &&
             python -m esp_idf_size --format json2 build_${{ matrix.board }}/overhead-${{ matrix.board }}.map > size.json
 
       # The build re-solves components when a manifest no longer matches its
       # lock, quietly picking whatever versions now fit: fail instead, so the
-      # lock is updated and committed on purpose
+      # lock is updated and committed on purpose. Its manifest_hash alone
+      # differing (as between component manager versions) changes nothing
       - name: Check the dependency lock is unchanged
-        run: git diff --exit-code dependencies.lock.${{ matrix.board }}
+        run: git diff --exit-code -I '^manifest_hash:' dependencies.lock.${{ matrix.board }}
 
       # On the Tab5, esp_hosted's start-up allocations take most of the
       # internal RAM that static data leaves, before the scheduler starts.
@@ -113,7 +116,9 @@ jobs:
         with:
           esp_idf_version: v6.1.1
           target: esp32p4
-          command: idf.py -B build_${{ matrix.board }}_debug -D OVERHEAD_BOARD=${{ matrix.board }} -D OVERHEAD_DEBUG=1 build
+          command: >-
+            python -m pip install -q -r tools/idf-requirements.txt &&
+            idf.py -B build_${{ matrix.board }}_debug -D OVERHEAD_BOARD=${{ matrix.board }} -D OVERHEAD_DEBUG=1 build
 
   # The logic that is easiest to get wrong in a rare case (credits, the
   # flight cache, feed numbers, trails) built for the PC with sanitizers on;
