@@ -38,7 +38,7 @@ static void (*s_on_range_change)(void);
 
 static lv_obj_t *s_scope, *s_clock, *s_clock2, *s_range_lbl, *s_status_lbl, *s_alert_lbl;
 #ifdef HAS_LIST
-static lv_obj_t *s_wx1, *s_wx2; // the weather, above the range in the bottom-left corner
+static lv_obj_t *s_wx1, *s_wx2, *s_wx3; // the weather, above the range in the bottom-left corner
 #endif
 static lv_obj_t *s_setup, *s_setup_text;
 static lv_obj_t *s_sleep_shield; // over everything while the screen is off: takes the waking touch
@@ -48,7 +48,7 @@ static lv_obj_t *s_setup_qr;
 #ifdef HAS_LIST
 const panel_layout_t *s_panel = &PANEL_PORTRAIT;
 static lv_obj_t *s_batt_row, *s_batt_level, *s_batt_body, *s_batt_fill, *s_batt_nub, *s_batt_detail;
-static lv_obj_t *s_count_lbl, *s_feed_lbl; // bottom-right corner
+static lv_obj_t *s_count_lbl, *s_feed_lbl, *s_rain_lbl; // bottom-right corner
 #endif
 
 // ---------------------------------------------------------------- helpers
@@ -305,12 +305,34 @@ static void update_alert(void)
 static void update_weather(void)
 {
 #ifdef HAS_LIST
-    char l1[48], l2[64];
-    const bool shown = fmt_weather(l1, sizeof(l1), l2, sizeof(l2));
+    char l1[48], l2[48], l3[48];
+    const bool shown = fmt_weather(l1, sizeof(l1), l2, sizeof(l2), l3, sizeof(l3));
     set_text_if_changed(s_wx1, l1);
     set_text_if_changed(s_wx2, l2);
+    set_text_if_changed(s_wx3, l3);
+    // Down into the runway's place while it isn't known
+    static bool lowered;
+    if (lowered != !l3[0]) {
+        lowered = !l3[0];
+        const int h = lowered ? lv_font_get_line_height(&F_STATUS) : 0;
+        lv_obj_set_style_translate_y(s_wx1, h, 0);
+        lv_obj_set_style_translate_y(s_wx2, h, 0);
+    }
     lv_obj_set_hidden(s_wx1, !shown);
-    lv_obj_set_hidden(s_wx2, !shown || !l2[0]);
+    lv_obj_set_hidden(s_wx2, !shown);
+    lv_obj_set_hidden(s_wx3, !shown);
+
+    // When the rain on the scope was seen, above the feed
+    rain_status_t rain;
+    rain_get_status(&rain);
+    const bool raining = rain.frame && settings()->show_rain;
+    if (raining) {
+        char z[8];
+        fmt_zulu(rain.frame, z, sizeof(z));
+        snprintf(l1, sizeof(l1), "WXR  %s", z);
+        set_text_if_changed(s_rain_lbl, l1);
+    }
+    lv_obj_set_hidden(s_rain_lbl, !raining);
 #endif
 }
 
@@ -761,17 +783,24 @@ void radar_ui_create(double center_lat, double center_lon, void (*on_range_chang
     lv_obj_align(s_clock2, LV_ALIGN_TOP_LEFT, CORNER_X, CORNER_Y + clock_h + 2);
     lv_obj_align(s_range_lbl, LV_ALIGN_BOTTOM_LEFT, CORNER_X, -CORNER_Y);
     const int range_h = lv_font_get_line_height(&F_RANGE), status_h = lv_font_get_line_height(&F_STATUS);
-    s_wx2 = make_label(s_scope, &F_STATUS, C_DIM);
-    lv_obj_align(s_wx2, LV_ALIGN_BOTTOM_LEFT, CORNER_X, -(CORNER_Y + range_h + 2));
+    s_wx3 = make_label(s_scope, &F_STATUS, C_DIM);
+    lv_obj_align(s_wx3, LV_ALIGN_BOTTOM_LEFT, CORNER_X, -(CORNER_Y + range_h + 2));
+    s_wx2 = make_label(s_scope, &F_STATUS, C_TEXT);
+    lv_obj_align(s_wx2, LV_ALIGN_BOTTOM_LEFT, CORNER_X, -(CORNER_Y + range_h + 2 + status_h));
     s_wx1 = make_label(s_scope, &F_STATUS, C_TEXT);
-    lv_obj_align(s_wx1, LV_ALIGN_BOTTOM_LEFT, CORNER_X, -(CORNER_Y + range_h + 2 + status_h));
+    lv_label_set_recolor(s_wx1, true); // an old report's time
+    lv_obj_align(s_wx1, LV_ALIGN_BOTTOM_LEFT, CORNER_X, -(CORNER_Y + range_h + 2 + 2 * status_h));
     lv_obj_set_hidden(s_wx1, true);
     lv_obj_set_hidden(s_wx2, true);
-    s_feed_lbl = make_label(s_scope, &F_STATUS, C_DIM);
-    lv_obj_align(s_feed_lbl, LV_ALIGN_BOTTOM_RIGHT, -CORNER_X, -CORNER_Y);
+    lv_obj_set_hidden(s_wx3, true);
+    // As in the other corners, the large text at the edge of the screen
     s_count_lbl = make_label(s_scope, &F_CLOCK, C_TEXT);
-    lv_obj_align(s_count_lbl, LV_ALIGN_BOTTOM_RIGHT, -CORNER_X,
-                 -(CORNER_Y + lv_font_get_line_height(&F_STATUS) + 2));
+    lv_obj_align(s_count_lbl, LV_ALIGN_BOTTOM_RIGHT, -CORNER_X, -CORNER_Y);
+    s_feed_lbl = make_label(s_scope, &F_STATUS, C_DIM);
+    lv_obj_align(s_feed_lbl, LV_ALIGN_BOTTOM_RIGHT, -CORNER_X, -(CORNER_Y + clock_h + 2));
+    s_rain_lbl = make_label(s_scope, &F_STATUS, C_DIM);
+    lv_obj_align(s_rain_lbl, LV_ALIGN_BOTTOM_RIGHT, -CORNER_X, -(CORNER_Y + clock_h + 2 + status_h));
+    lv_obj_set_hidden(s_rain_lbl, true);
     const int alert_y = CY - R_SCOPE + RANGE_Y; // low enough that the circle is wide
 #else
     // A round panel has no corners: along the top and bottom of the scope

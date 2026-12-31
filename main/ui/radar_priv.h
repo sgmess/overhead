@@ -328,7 +328,8 @@ void fmt_sub(const aircraft_t *a, bool hex, char *sub, size_t n);
 void fmt_alt(const aircraft_t *a, char *out, size_t n);
 void fmt_look(const aircraft_t *a, const ac_screen_t *s, bool brief, char *out, size_t n);
 bool watched(const aircraft_t *a, const settings_t *set, char *why, size_t n);
-bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2);
+void fmt_zulu(time_t t, char *out, size_t n);
+bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2, char *l3, size_t n3);
 bool fmt_clock_weather(char *l1, size_t n1, char *l2, size_t n2);
 void fmt_vs(const aircraft_t *a, char *out, size_t n);
 

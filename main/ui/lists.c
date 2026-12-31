@@ -108,9 +108,9 @@ void update_rlist(void)
     format_count(title, sizeof(title));
     set_text_if_changed(s_rl_title, s_last_update_us ? title : "Waiting for data");
     // The weather near the centre on one line under the title
-    char l1[48], l2[64], wx[120];
-    const bool wx_shown = fmt_weather(l1, sizeof(l1), l2, sizeof(l2));
-    snprintf(wx, sizeof(wx), "%s%s%s", l1, l2[0] ? "  " LV_SYMBOL_BULLET "  " : "", l2);
+    char l1[48], l2[48], l3[48], wx[160];
+    const bool wx_shown = fmt_weather(l1, sizeof(l1), l2, sizeof(l2), l3, sizeof(l3));
+    snprintf(wx, sizeof(wx), "%s  %s%s%s", l1, l2, l3[0] ? "  " LV_SYMBOL_BULLET "  " : "", l3);
     set_text_if_changed(s_rl_wx, wx);
     lv_obj_set_hidden(s_rl_wx, !wx_shown);
     for (int r = 0; r < RL_ROWS; r++) {
@@ -166,6 +166,7 @@ void create_rlist(lv_obj_t *scr)
     s_rl_title = big_label(s_rlist, &F_CLOCK, C_TEXT);
     lv_obj_set_style_margin_bottom(s_rl_title, CARD_PAD / 2, 0);
     s_rl_wx = big_label(s_rlist, &F_STATUS, C_DIM);
+    lv_label_set_recolor(s_rl_wx, true); // an old report's time
     lv_obj_set_style_margin_bottom(s_rl_wx, CARD_PAD / 2, 0);
     lv_obj_set_hidden(s_rl_wx, true);
     lv_obj_t *head = lv_obj_create(s_rlist);

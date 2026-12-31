@@ -286,78 +286,80 @@ static void fmt_wind(const weather_t *w, char *out, size_t n)
     }
 }
 
-// "runway 22", "landing 27, departing 09", or "" while it isn't known
-static void fmt_runway(const weather_t *w, char *out, size_t n)
+// "Runway 22", "Landing 27, departing 09" (or for a narrow space "Land 27,
+// depart 09"), or "" while it isn't known
+static void fmt_runway(const weather_t *w, char *out, size_t n, bool narrow)
 {
     out[0] = '\0';
     if (w->landing && w->landing == w->departing) {
-        snprintf(out, n, "runway %02d", w->landing);
+        snprintf(out, n, "Runway %02d", w->landing);
     } else if (w->landing && w->departing) {
-        snprintf(out, n, "landing %02d, departing %02d", w->landing, w->departing);
+        snprintf(out, n, narrow ? "Land %02d, depart %02d" : "Landing %02d, departing %02d", w->landing, w->departing);
     } else if (w->landing) {
-        snprintf(out, n, "landing %02d", w->landing);
+        snprintf(out, n, "Landing %02d", w->landing);
     } else if (w->departing) {
-        snprintf(out, n, "departing %02d", w->departing);
+        snprintf(out, n, "Departing %02d", w->departing);
     }
 }
 
-// "2 h old" when no newer report has come for a while (the fetches failing,
-// or the station not reporting), else "": METARs come half-hourly or hourly,
-// fetched every quarter of an hour
-static void fmt_wx_age(const weather_t *w, char *out, size_t n)
+// "1120Z", as METARs and aviation have it, whatever the clock shows
+void fmt_zulu(time_t t, char *out, size_t n)
+{
+    struct tm tm;
+    gmtime_r(&t, &tm);
+    snprintf(out, n, "%02d%02dZ", tm.tm_hour, tm.tm_min);
+}
+
+// When the report is from, "  1120Z": in amber, by the label's recolouring,
+// when no newer one has come for a while (the fetches failing, or the station
+// not reporting). METARs come half-hourly or hourly, fetched every quarter of
+// an hour.
+static void fmt_obs(const weather_t *w, char *out, size_t n)
 {
     out[0] = '\0';
-    const long age_min = w->obs ? (long)((time(NULL) - w->obs) / 60) : 0;
-    if (age_min < WEATHER_OLD_MIN) return;
-    if (age_min < 120) snprintf(out, n, "%ld min old", age_min);
-    else snprintf(out, n, "%ld h old", age_min / 60);
+    if (!w->obs) return;
+    char z[8];
+    fmt_zulu(w->obs, z, sizeof(z));
+    const bool old = (time(NULL) - w->obs) / 60 >= WEATHER_OLD_MIN;
+    if (old) snprintf(out, n, "  #%06x %s#", C_WARN, z);
+    else snprintf(out, n, "  %s", z);
 }
 
-// part onto the end of line, after a bullet if there is something there
-static void add_part(char *line, size_t n, const char *part)
-{
-    if (!part[0]) return;
-    if (line[0]) strlcat(line, "  " LV_SYMBOL_BULLET "  ", n);
-    strlcat(line, part, n);
-}
-
-// The weather near the centre in two lines: "EGLL  280° 17 kt  9°" and
-// "Q1008  •  Landing 27, departing 09"; false when there is none to show
-bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2)
+// The weather near the centre, in up to three lines: "EGLL  1120Z  Q1008",
+// "280° 17 kt  9°" and "Land 27, depart 09"; false when there is none to
+// show. For labels with lv_label_set_recolor(), as is the clock's.
+bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2, char *l3, size_t n3)
 {
     weather_t w;
     weather_get(&w);
-    l1[0] = l2[0] = '\0';
+    l1[0] = l2[0] = l3[0] = '\0';
     if (!w.valid || !settings()->show_weather) return false;
-    char wind[32], temp[12] = "", rwy[40], qnh[12] = "";
+    char obs[24], wind[32], temp[12] = "", qnh[12] = "";
+    fmt_obs(&w, obs, sizeof(obs));
+    if (w.qnh) snprintf(qnh, sizeof(qnh), "  Q%d", w.qnh);
+    snprintf(l1, n1, "%s%s%s", w.station, obs, qnh);
     fmt_wind(&w, wind, sizeof(wind));
     if (w.has_temp) snprintf(temp, sizeof(temp), "  %d\xC2\xB0", w.temp_c);
-    snprintf(l1, n1, "%s  %s%s", w.station, wind, temp);
-    fmt_wx_age(&w, l2, n2);
-    if (w.qnh) snprintf(qnh, sizeof(qnh), "Q%d", w.qnh);
-    add_part(l2, n2, qnh);
-    fmt_runway(&w, rwy, sizeof(rwy));
-    add_part(l2, n2, rwy);
+    snprintf(l2, n2, "%s%s", wind, temp);
+    fmt_runway(&w, l3, n3, true);
     return true;
 }
 
-// The same for the clock: "EGLL   280° 17 kt   9°C   Q1008" and "Landing 27,
-// departing 09"
+// The same for the clock: "EGLL  1120Z   280° 17 kt   9°C   Q1008" and
+// "Landing 27, departing 09"
 bool fmt_clock_weather(char *l1, size_t n1, char *l2, size_t n2)
 {
     weather_t w;
     weather_get(&w);
     l1[0] = l2[0] = '\0';
     if (!w.valid || !settings()->show_weather) return false;
-    char wind[32], temp[14] = "", qnh[14] = "", rwy[40];
+    char obs[24], wind[32], temp[14] = "", qnh[14] = "";
+    fmt_obs(&w, obs, sizeof(obs));
     fmt_wind(&w, wind, sizeof(wind));
     if (w.has_temp) snprintf(temp, sizeof(temp), "   %d\xC2\xB0" "C", w.temp_c);
     if (w.qnh) snprintf(qnh, sizeof(qnh), "   Q%d", w.qnh);
-    snprintf(l1, n1, "%s   %s%s%s", w.station, wind, temp, qnh);
-    fmt_wx_age(&w, l2, n2);
-    fmt_runway(&w, rwy, sizeof(rwy));
-    if (!l2[0] && rwy[0]) rwy[0] -= 'a' - 'A'; // it starts the line
-    add_part(l2, n2, rwy);
+    snprintf(l1, n1, "%s%s   %s%s%s", w.station, obs, wind, temp, qnh);
+    fmt_runway(&w, l2, n2, false);
     return true;
 }
 

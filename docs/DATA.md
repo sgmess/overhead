@@ -92,9 +92,10 @@ and at once when the station or the centre changes: the station set on the
 configuration page, or else the one nearest the centre among those within
 about 24 NM, then 72 NM. The Tab5 shows it in the radar's bottom-left
 corner, the 3.4C under the title of its list view, and the page shows the
-METAR itself. A report 90 minutes old or more, when the fetches have been
-failing or the station has stopped reporting, says so: "2 h old" on the
-radar, "Out of date" on the page. The runway in use comes from the traffic: aircraft within
+METAR itself. With it goes when it was observed, in UTC ("1120Z"). A report
+90 minutes old or more, when the fetches have been failing or the station has
+stopped reporting, has its time in amber on the radar and says "Out of date" on the
+page. The runway in use comes from the traffic: aircraft within
 6 NM of the station and below 3,000 ft above it, at 80 to 250 kt, climbing
 or descending at 300 fpm or more, seen in the last 20 minutes. Each
 aircraft counts once, with its track where it came nearest the station: on
@@ -132,7 +133,8 @@ to a frame. Light to moderate rain is dark teal, heavy brick red, and beyond
 that magenta; none of them is a colour aircraft have.
 
 A failed fetch is tried again after 2 minutes, and a picture more than 45
-minutes old is taken off rather than shown as if it were now. The data is
+minutes old is taken off rather than shown as if it were now. The Tab5 shows
+when the picture is from in the bottom-right corner, in UTC ("WXR  1210Z"). The data is
 CC-BY 4.0 and wants the credit "Weather data via LibreWXR (librewxr.net)",
 which is on the page and the settings screen. It isn't for flight planning
 or safety.

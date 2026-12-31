@@ -105,6 +105,7 @@ static bool create(void)
     s_date = line(k->date, C_TEXT, top + date_y);
     lv_obj_set_style_text_letter_space(s_date, 2, 0);
     s_wx1_lbl = line(k->wx, C_DIM, top + wx1_y);
+    lv_label_set_recolor(s_wx1_lbl, true); // an old report's time
     s_wx2_lbl = line(k->wx, C_DIM, top + wx2_y);
     s_flip_timer = lv_timer_create(on_flip, FRAME_MS, NULL);
     lv_timer_pause(s_flip_timer);
