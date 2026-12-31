@@ -72,6 +72,7 @@ void settings_defaults(settings_t *out)
         .sleep_weekend = false,
         .adb_daily = 100,
         .show_weather = true,
+        .show_rain = false, // a free service, asked only by those who want it
     };
 }
 
@@ -238,6 +239,7 @@ void settings_load(void)
         get_bool(h, "watch_new", &s.watch_new_type);
         get_bool(h, "wx_show", &s.show_weather);
         get_str(h, "wx_station", s.wx_station, sizeof(s.wx_station));
+        get_bool(h, "rain_show", &s.show_rain);
         nvs_close(h);
     }
 
@@ -314,6 +316,7 @@ static esp_err_t store_unlocked(const settings_t *s)
     if (err == ESP_OK) err = nvs_set_u8(h, "watch_new", s->watch_new_type);
     if (err == ESP_OK) err = nvs_set_u8(h, "wx_show", s->show_weather);
     if (err == ESP_OK) err = nvs_set_str(h, "wx_station", s->wx_station);
+    if (err == ESP_OK) err = nvs_set_u8(h, "rain_show", s->show_rain);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;

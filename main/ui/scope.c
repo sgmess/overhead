@@ -36,6 +36,7 @@ typedef struct {
     uint8_t kind;
 } aero_seg_t;
 aero_map_t *s_aero;
+rain_map_t *s_rain; // NULL for none
 static aero_seg_t *s_segs;
 static int s_n_segs, s_cap_segs;
 int s_segs_range = -1; // range index they were built for; -1: stale
@@ -477,11 +478,8 @@ static void draw_trails(lv_layer_t *layer)
     }
 }
 
-static void draw_scope(lv_layer_t *layer)
+static void draw_disc(lv_layer_t *layer)
 {
-    const range_t *r = &RANGES[s_range_idx];
-    char buf[8];
-
     lv_draw_rect_dsc_t disc;
     lv_draw_rect_dsc_init(&disc);
     disc.radius = LV_RADIUS_CIRCLE;
@@ -489,6 +487,13 @@ static void draw_scope(lv_layer_t *layer)
     disc.bg_opa = LV_OPA_COVER;
     lv_area_t da = {CX - R_SCOPE, CY - R_SCOPE, CX + R_SCOPE, CY + R_SCOPE};
     lv_draw_rect(layer, &disc, &da);
+}
+
+// The rings, crosshair, compass rose and centre, on the disc
+static void draw_scope(lv_layer_t *layer)
+{
+    const range_t *r = &RANGES[s_range_idx];
+    char buf[8];
 
     // Dashed crosshair
     lv_draw_line_dsc_t cross;
@@ -643,6 +648,7 @@ void on_scope_draw(lv_event_t *e)
         lv_area_t a = {0, 0, SCR_W - 1, SCR_W - 1};
         lv_draw_image(layer, &d, &a);
     } else {
+        draw_disc(layer);
         draw_scope(layer);
         draw_airspace(layer, 0, s_n_segs);
         draw_airfields(layer);
@@ -652,6 +658,61 @@ void on_scope_draw(lv_event_t *e)
 #if CONFIG_LV_USE_SNAPSHOT
     bench_note_scope_draw(esp_timer_get_time() - started);
 #endif
+}
+
+// Rain by its dBZ, blended between these: dark, so the traffic and its tags
+// stand out, and no amber, which is low aircraft's. The feed has nothing under
+// 10; below that is only the blend out to dry.
+static const struct {
+    int dbz;
+    uint32_t rgb;
+} RAIN_STOPS[] = {
+    {5, C_DISC}, {10, 0x0f2c38}, {20, 0x163f52}, {30, 0x21566c}, {40, 0x6b3a3a}, {50, 0x8a2f4a}, {60, 0x8c3a86},
+};
+#define RAIN_STOP_COUNT ((int)(sizeof(RAIN_STOPS) / sizeof(RAIN_STOPS[0])))
+
+// The colour of v, twice the dBZ, as the background image holds it
+static uint16_t rain_color(int v, bool swapped)
+{
+    int i = 1;
+    while (i < RAIN_STOP_COUNT - 1 && v > 2 * RAIN_STOPS[i].dbz) i++;
+    const int lo = 2 * RAIN_STOPS[i - 1].dbz, hi = 2 * RAIN_STOPS[i].dbz;
+    const int t = LV_CLAMP(0, (v - lo) * 255 / (hi - lo), 255);
+    const uint16_t c = lv_color_to_u16(lv_color_mix(lv_color_hex(RAIN_STOPS[i].rgb), lv_color_hex(RAIN_STOPS[i - 1].rgb), t));
+    return swapped ? (uint16_t)(c << 8 | c >> 8) : c;
+}
+
+// Straight into the background image, on the disc and under everything else,
+// blending between the cells: at 5 NM each is 24 pixels across. Only the
+// CPU reads or writes that image, so there is no cache to flush.
+static void paint_rain(void)
+{
+    const lv_color_format_t cf = s_bg_buf->header.cf;
+    if (!s_rain || !settings()->show_rain || (cf != LV_COLOR_FORMAT_RGB565 && cf != LV_COLOR_FORMAT_RGB565_SWAPPED)) {
+        return;
+    }
+    uint16_t lut[256];
+    for (int v = 0; v < 256; v++) lut[v] = rain_color(v, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
+
+    // Cells in 1/65536ths
+    const int32_t step = (int32_t)lroundf(RANGES[s_range_idx].nm / (R_SCOPE * RAIN_CELL_NM) * 65536);
+    const int32_t mid = (RAIN_N - 1) * 32768;
+    for (int dy = -R_SCOPE + 1; dy < R_SCOPE; dy++) {
+        const int32_t gy = mid + dy * step;
+        const int row = gy >> 16, fy = gy >> 8 & 0xff;
+        if (row < 0 || row >= RAIN_N - 1) continue;
+        const uint8_t *a = s_rain->v[row], *b = s_rain->v[row + 1];
+        const int half = (int)sqrtf((float)((R_SCOPE - 1) * (R_SCOPE - 1) - dy * dy));
+        uint16_t *px = (uint16_t *)(s_bg_buf->data + (CY + dy) * s_bg_buf->header.stride) + CX;
+        for (int dx = -half; dx <= half; dx++) {
+            const int32_t gx = mid + dx * step;
+            const int k = gx >> 16, fx = gx >> 8 & 0xff;
+            if (k < 0 || k >= RAIN_N - 1 || !(a[k] | a[k + 1] | b[k] | b[k + 1])) continue;
+            const int top = a[k] * (256 - fx) + a[k + 1] * fx, bot = b[k] * (256 - fx) + b[k + 1] * fx;
+            const int v = (top * (256 - fy) + bot * fy) >> 16;
+            if (v > 2 * RAIN_STOPS[0].dbz) px[dx] = lut[v];
+        }
+    }
 }
 
 // Not from a draw callback: it renders, and renders don't nest
@@ -665,6 +726,10 @@ void render_background(void)
     // task of a layer before running any, each about 180 bytes of internal
     // RAM, and 4,000 outline segments at once drained it to ~1 KB
     lv_layer_t layer;
+    lv_canvas_init_layer(s_bg_canvas, &layer);
+    draw_disc(&layer);
+    lv_canvas_finish_layer(s_bg_canvas, &layer);
+    paint_rain();
     lv_canvas_init_layer(s_bg_canvas, &layer);
     draw_scope(&layer);
     lv_canvas_finish_layer(s_bg_canvas, &layer);

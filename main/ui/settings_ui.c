@@ -853,6 +853,8 @@ static void build(void)
     lv_obj_t *st = label(s_col, station, &F_HEAD, C_DIM);
     lv_label_set_long_mode(st, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(st, LV_PCT(100));
+    add_switch("Rain radar", &s_ui->edit.show_rain);
+    label(s_col, "Weather data via LibreWXR (librewxr.net)", &F_HEAD, C_DIM);
 
     section("TRAFFIC FEED");
     add_choice("Primary feed", &s_ui->edit.feed, FEED_V, FEED_N, 2, "");

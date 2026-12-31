@@ -872,6 +872,7 @@ void radar_ui_apply_settings(const settings_t *old)
         s_segs_range = -1;
         s_bg_range = -1;
     }
+    if (s->show_rain != old->show_rain) s_bg_range = -1;
     if (strcmp(s->tz, old->tz) != 0 || s->clock != old->clock) update_clock();
     refresh();
 }
@@ -883,7 +884,8 @@ void radar_ui_set_centre(double lat, double lon)
     s_coslat0 = cos(lat * M_PI / 180.0);
     s_count = 0; // the next fetch fills in around the new centre
     s_sel_hex[0] = '\0';
-    radar_ui_set_aero(NULL); // projected for the old one; OpenAIP fetches again
+    radar_ui_set_rain(NULL); // both projected for the old one, and fetched again
+    radar_ui_set_aero(NULL);
 }
 
 void radar_ui_get_centre(double *lat, double *lon)
@@ -947,6 +949,14 @@ void radar_ui_set_aero(aero_map_t *map)
     aero_map_free(s_aero);
     s_aero = map;
     s_segs_range = -1;
+    s_bg_range = -1;
+    refresh();
+}
+
+void radar_ui_set_rain(rain_map_t *map)
+{
+    heap_caps_free(s_rain);
+    s_rain = map;
     s_bg_range = -1;
     refresh();
 }

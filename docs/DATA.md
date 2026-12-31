@@ -110,6 +110,33 @@ right of a parallel pair isn't told apart: Heathrow's shows as 27. Until
 the runways have come, it is the mean track rounded, when at least two
 agree closely.
 
+## Rain radar
+
+Off until turned on, on the configuration page or the settings screen: the
+service is free, run by one person, and asks for considerate use.
+`main/sources/rain.c` then looks at [LibreWXR](https://librewxr.net)'s index
+every 5 minutes (2 KB) and, when there is a new observed picture, every 10
+minutes, fetches the tiles around the centre: four at UK latitudes, about
+180 KB in all, and nine at most. In Europe it is EUMETNET OPERA's composite of the
+national weather radars, on a 1 km grid; where no radar covers, LibreWXR fills in from
+satellite estimates and forecast models. The forecast pictures in the index
+aren't used.
+
+The tiles asked for are the "raw" ones, whose grey is the reflectivity,
+(dBZ + 32) x 2, from 10 dBZ up: 40 to 60 KB each, where the coloured ones are several
+times that, and the colours are then the radar's own. They are resampled to
+512 x 512 cells of 0.4 NM, projected as the traffic is, which covers every range,
+so a change of range fetches nothing. `scope.c` paints that into the
+background image, under the rings, airspace and traffic, so it adds nothing
+to a frame. Light to moderate rain is dark teal, heavy brick red, and beyond
+that magenta; none of them is a colour aircraft have.
+
+A failed fetch is tried again after 2 minutes, and a picture more than 45
+minutes old is taken off rather than shown as if it were now. The data is
+CC-BY 4.0 and wants the credit "Weather data via LibreWXR (librewxr.net)",
+which is on the page and the settings screen. It isn't for flight planning
+or safety.
+
 ## Airspace and airfields
 
 With an [OpenAIP](https://www.openaip.net) API key entered on the

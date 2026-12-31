@@ -60,6 +60,7 @@ typedef struct {
     bool watch_new_type; // and any type first seen today (see stats_new_type())
     bool show_weather;  // the METAR and runway in use near the centre
     char wx_station[5]; // ICAO code of the station; empty: the nearest
+    bool show_rain;     // rain radar under the traffic, from LibreWXR
 } settings_t;
 
 #define ADB_DAILY_MIN 10

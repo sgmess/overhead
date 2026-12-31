@@ -53,6 +53,8 @@ point on a radar scope.
 - The weather at the airfield nearest the centre, or one chosen, from its
   METAR (wind, temperature, pressure), and the runway in use there, from
   which way the traffic low over it is landing and taking off.
+- Rain radar under the traffic, if turned on: a new picture every ten minutes
+  from LibreWXR, with no key.
 - A filter by kind of aircraft (airliners, light aircraft, helicopters,
   other, from the transponder's emitter category) and altitude band. The
   count then reads "12 of 30 aircraft"; emergencies always show.
@@ -151,7 +153,7 @@ or at the address shown on the radar until the first traffic arrives. It
 covers the centre (with a map), starting range, labels and what the data tags
 show, trails, sweep, ground traffic, military highlighting, routes, where to
 look or the bearing, the filter, the overhead, emergency and watchlist
-alerts, map layers, the weather, flight details (AeroDataBox), brightness and
+alerts, map layers, the weather and rain radar, flight details (AeroDataBox), brightness and
 night dimming, the clock and timezone, primary feed, poll interval, the
 Tab5's orientation and battery cut-off, and changing or forgetting the
 network. It also shows today's traffic: the statistics, the types seen, and
@@ -176,7 +178,7 @@ every other source are used is in [docs/DATA.md](docs/DATA.md).
 | Document | What is in it |
 | --- | --- |
 | [docs/BUILDING.md](docs/BUILDING.md) | Building and flashing, releases and the web flasher, updates over WiFi, the host tests, debug builds and the display benchmark |
-| [docs/DATA.md](docs/DATA.md) | Routes, owners, photos, airlines and flags; AeroDataBox flight details and its credits; the weather and runway in use; OpenAIP airspace |
+| [docs/DATA.md](docs/DATA.md) | Routes, owners, photos, airlines and flags; AeroDataBox flight details and its credits; the weather and runway in use; rain radar; OpenAIP airspace |
 | [docs/ALERTS-AND-STATS.md](docs/ALERTS-AND-STATS.md) | Clock and dimming, the screen off overnight or at weekends, the overhead, emergency and watchlist alerts, the statistics and the overhead log |
 | [docs/TAB5.md](docs/TAB5.md) | The Tab5's layout and display pipeline, internal RAM, ESP-IDF 6.1, the C6 firmware, the battery |
 | [docs/CODE.md](docs/CODE.md) | What each source file does, how settings are saved, how the radar is drawn |
@@ -194,7 +196,8 @@ down for the screen. The airline logos in `main/ui/logos.bin` are trademarks of
 their airlines and are not covered by this licence. The licence covers this code only: aircraft data from
 adsb.fi and adsb.lol, routes from adsb.im, owners from adsbdb.com, photos
 from planespotters.net (each its photographer's), flight and aircraft details
-from AeroDataBox, weather from aviationweather.gov, aircraft type names from
+from AeroDataBox, weather from aviationweather.gov, rain radar via
+[LibreWXR](https://librewxr.net) (CC-BY 4.0), aircraft type names from
 ICAO Doc 8643 by way of [tar1090-db](https://github.com/wiedehopf/tar1090-db),
 airspace from OpenAIP and the
 IP-location answers from ipinfo.io and ipwho.is are under those services'

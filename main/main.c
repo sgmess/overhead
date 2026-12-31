@@ -21,6 +21,7 @@
 #include "openaip.h"
 #include "ota.h"
 #include "radar_ui.h"
+#include "rain.h"
 #include "details.h"
 #include "route.h"
 #include "settings.h"
@@ -74,6 +75,7 @@ static void on_settings_changed(const settings_t *old, const settings_t *now)
     if (moved || now->show_weather != old->show_weather || strcmp(now->wx_station, old->wx_station) != 0) {
         weather_refresh();
     }
+    if (moved || now->show_rain != old->show_rain) rain_refresh();
     // A new centre, feed or interval: fetch now rather than at the old pace
     if (s_fetch_task && (moved || now->feed != old->feed || now->fetch_s != old->fetch_s)) {
         xTaskNotifyGive(s_fetch_task);
@@ -241,6 +243,7 @@ void app_main(void)
     details_start();
     adb_start();
     weather_start();
+    rain_start();
     ota_start_auto_check();
     // TLS and JSON parsing buffers are in PSRAM; this is just call depth.
     if (xTaskCreate(fetch_task, "fetch", FETCH_STACK, NULL, 5, &s_fetch_task) != pdPASS) {

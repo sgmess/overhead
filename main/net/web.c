@@ -21,6 +21,7 @@
 #include "esp_wifi.h"
 #include "net.h"
 #include "openaip.h"
+#include "rain.h"
 #include "ota.h"
 #include "settings.h"
 #include "passes.h"
@@ -429,6 +430,7 @@ static esp_err_t on_state(httpd_req_t *req)
     cJSON_AddBoolToObject(set, "watch_military", s->watch_military);
     cJSON_AddBoolToObject(set, "watch_new_type", s->watch_new_type);
     cJSON_AddBoolToObject(set, "show_weather", s->show_weather);
+    cJSON_AddBoolToObject(set, "show_rain", s->show_rain);
     cJSON_AddStringToObject(set, "wx_station", s->wx_station);
 
     openaip_status_t oa;
@@ -464,6 +466,12 @@ static esp_err_t on_state(httpd_req_t *req)
         cJSON_AddNumberToObject(wo, "departing", wx.departing);
     }
     cJSON_AddStringToObject(wo, "detail", wx.detail);
+
+    rain_status_t rain;
+    rain_get_status(&rain);
+    cJSON *ro = cJSON_AddObjectToObject(json, "rain");
+    cJSON_AddStringToObject(ro, "state", rain.state);
+    if (rain.frame) cJSON_AddNumberToObject(ro, "age_min", (double)((time(NULL) - rain.frame) / 60));
     return send_json(req, json);
 }
 
@@ -574,6 +582,7 @@ static esp_err_t on_settings(httpd_req_t *req)
     take_bool(json, "watch_military", &s.watch_military);
     take_bool(json, "watch_new_type", &s.watch_new_type);
     take_bool(json, "show_weather", &s.show_weather);
+    take_bool(json, "show_rain", &s.show_rain);
     const cJSON *station = cJSON_GetObjectItemCaseSensitive(json, "wx_station");
     if (cJSON_IsString(station)) {
         // Upper case, as stations are written, without spaces

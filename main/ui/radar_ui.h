@@ -5,6 +5,7 @@
 #include "aircraft.h"
 #include "battery.h"
 #include "openaip.h"
+#include "rain.h"
 #include "sdkconfig.h"
 #include "settings.h"
 
@@ -26,6 +27,10 @@ void radar_ui_set_battery(const battery_status_t *st);
 // Airspace and airfields to draw under the traffic; takes ownership of map
 // and frees the one before.
 void radar_ui_set_aero(aero_map_t *map);
+
+// Rain to draw under all of that; takes ownership of map and frees the one
+// before. NULL for none.
+void radar_ui_set_rain(rain_map_t *map);
 
 // Show how to join the setup portal's network, or hide that with NULL.
 void radar_ui_show_setup(const char *ssid, const char *url);

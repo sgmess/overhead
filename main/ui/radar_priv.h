@@ -26,6 +26,7 @@
 #include "misc/cache/lv_cache.h" // lv_image_cache_drop(), not in lvgl.h
 #include "openaip.h"
 #include "radar_ui.h"
+#include "rain.h"
 #include "route.h"
 #include "settings.h"
 #include "settings_ui.h"
@@ -268,6 +269,7 @@ extern const panel_layout_t *s_panel;
 
 // scope.c
 extern aero_map_t *s_aero;
+extern rain_map_t *s_rain;
 extern int s_segs_range; // range index the airspace segments were built for; -1: stale
 extern int s_bg_range;   // and the background image; -1: stale
 extern lv_obj_t *s_sweep[SWEEP_SEGS];

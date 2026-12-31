@@ -1,11 +1,13 @@
 // stb_image's JPEG decoder (baseline and progressive: planespotters.net's
 // photos are progressive, which the P4's hardware decoder and LVGL's TJPGD
-// can't read), with its working memory in PSRAM.
+// can't read) and PNG decoder (the rain radar's tiles), with their working
+// memory in PSRAM.
 
 #include "esp_heap_caps.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG
 #define STBI_NO_STDIO
 #define STBI_NO_LINEAR
 #define STBI_NO_HDR

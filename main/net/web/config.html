@@ -295,6 +295,18 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
     <input id="wx_station" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <p class="hint">An ICAO code, e.g. EGLL. Left empty, the station nearest the centre.</p>
     <p class="hint" id="wx-state"></p>
+    <label class="check"><input type="checkbox" id="show_rain"> Rain radar: rain and snow on the radar, under the traffic</label>
+    <p class="hint">Weather data via <a href="https://librewxr.net" target="_blank" rel="noopener">LibreWXR</a>
+      (CC-BY 4.0; in Europe from EUMETNET OPERA's radars), a new picture every ten minutes. Where there is no weather
+      radar it is an estimate from satellites and forecast models. Not for flight planning or safety.</p>
+    <p class="hint" id="rain-state"></p>
+    <div class="legend" aria-label="Rain colours">
+      <span><i style="border-color:#163f52"></i>Light</span>
+      <span><i style="border-color:#21566c"></i>Moderate</span>
+      <span><i style="border-color:#6b3a3a"></i>Heavy</span>
+      <span><i style="border-color:#8a2f4a"></i>Very heavy</span>
+      <span><i style="border-color:#8c3a86"></i>Extreme</span>
+    </div>
   </section>
 
   <section class="card">
@@ -435,7 +447,7 @@ const $ = id => document.getElementById(id);
 const FIELDS = ['range_idx', 'max_labels', 'feed', 'fetch_s', 'rotation', 'batt_shutdown_mv', 'dim_mode', 'clock',
                 'trail_s', 'alert_nm10', 'alert_ft', 'filter_min_ft', 'filter_max_ft', 'adb_daily'];
 const CHECKS = ['sleep', 'sleep_weekend', 'sweep', 'show_ground', 'batt_auto_off', 'show_airspace', 'show_airfields', 'show_military', 'show_route',
-                'alert', 'alert_sound', 'show_vector', 'emerg_alert', 'show_centrelines', 'watch_military', 'watch_new_type', 'show_weather', 'card_look'];
+                'alert', 'alert_sound', 'show_vector', 'emerg_alert', 'show_centrelines', 'watch_military', 'watch_new_type', 'show_weather', 'show_rain', 'card_look'];
 const SLIDERS = ['brightness', 'dim_brightness'];
 let map, pin, keyCleared = false, adbKeyCleared = false;
 // The fields follow the device (a change on its own settings screen, say)
@@ -705,6 +717,11 @@ function showWeather(j) {
                 (w.old ? '. Out of date: no newer report has come' : '') +
                 (rw ? '. In use: ' + rw + '.' : '. In use: not enough traffic low over it yet.')
     : w.detail ? w.detail + '.' : 'Waiting for the first report…';
+  const r = j.rain;
+  $('rain-state').textContent = !s.show_rain ? ''
+    : (r.age_min !== undefined ? 'The picture shown is from ' + ago(r.age_min * 60) + '. ' : '') +
+      (r.state === 'error' ? 'The last attempt to fetch a new one failed; trying again.'
+       : r.age_min === undefined ? 'Loading from LibreWXR…' : '');
 }
 
 function placePin() {

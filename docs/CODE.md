@@ -25,6 +25,7 @@ so a file can move between folders without its users changing.
 | `feed.c` | HTTPS poll and readsb JSON parsing (buffers in PSRAM) |
 | `route.c` | Origin and destination by callsign from adsb.im, cached, and how far along it is |
 | `weather.c` | The METAR near the centre from aviationweather.gov, and the runway in use from the traffic |
+| `rain.c` | Rain radar around the centre from LibreWXR: its tiles onto the scope's own projection |
 | `details.c` | The registered owner from adsbdb.com and a photo from planespotters.net, by ICAO address |
 | `aerodatabox.c` | Optional flight times and aircraft details from AeroDataBox, for the picked aircraft only, within a daily credit limit |
 | `openaip.c` | OpenAIP airspace and airfields: fetch by country, trim to range, project to NM |
@@ -38,7 +39,7 @@ so a file can move between folders without its users changing.
 | **`main/ui/`** | **The screen** |
 | `radar_ui.c` | The radar screen's shared state, overlay (clock, status, alert banner), views and touch, and its API |
 | `radar_priv.h` | What the radar screen's parts share: per-board sizes, colours, state and functions |
-| `scope.c` | Aircraft projected onto the scope, airspace and airfields, trails, the drawing and the sweep |
+| `scope.c` | Aircraft projected onto the scope, rain, airspace and airfields, trails, the drawing and the sweep |
 | `card.c`, `big_view.c`, `lists.c` | The card, the big view, and the Tab5's list and the 3.4C's list view |
 | `describe.c` | Text about an aircraft for all of those: route, airline, owner and age, altitude |
 | `settings_ui.c` | The on-device settings screen |
@@ -50,7 +51,7 @@ so a file can move between folders without its users changing.
 | `settings.c` | Settings in NVS over the firmware defaults |
 | `battery.c` | Battery state, charge estimate, time left, low-voltage power-off |
 | `display_watch.c` | Restarts the device if the display stays frozen |
-| `main/third_party/` | stb_image, the JPEG decoder for the photos |
+| `main/third_party/` | stb_image, the decoder for the photos (JPEG) and rain radar tiles (PNG) |
 | `tools/` | `make_flags.py` and `make_logos.py`, which build `main/ui/flags.bin` and `main/ui/logos.bin`; `make_types.py`, which builds `main/core/types.c`; `bench.sh`, which times the display |
 | `tests/host/` | Host tests of the firmware's logic, with stand-ins for ESP-IDF (`run.sh`) |
 | `docs/` | These documents: building, data sources, alerts and statistics, the Tab5, the code, and performance |
