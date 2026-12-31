@@ -70,6 +70,7 @@ void settings_defaults(settings_t *out)
         .sleep_from = 23 * 60,
         .sleep_to = 7 * 60,
         .sleep_weekend = false,
+        .sleep_show = SLEEP_OFF,
         .adb_daily = 100,
         .show_weather = true,
         .show_rain = false, // a free service, asked only by those who want it
@@ -145,6 +146,7 @@ bool settings_valid(const settings_t *s)
            s->filter_min_ft >= 0 && s->filter_max_ft <= FILTER_NO_CEILING &&
            s->filter_min_ft < s->filter_max_ft &&
            s->show_kinds >= 1 && s->show_kinds <= AC_KIND_ALL &&
+           s->sleep_show >= SLEEP_OFF && s->sleep_show <= SLEEP_CLOCK &&
            s->sleep_from >= 0 && s->sleep_from < 24 * 60 && s->sleep_to >= 0 && s->sleep_to < 24 * 60 &&
            strlen(s->adb_key) < sizeof(s->adb_key) && s->adb_daily >= ADB_DAILY_MIN && s->adb_daily <= ADB_DAILY_MAX &&
            strlen(s->watch) < sizeof(s->watch) && valid_watch(s->watch) &&
@@ -232,6 +234,7 @@ void settings_load(void)
         get_int(h, "sleep_from", &s.sleep_from);
         get_int(h, "sleep_to", &s.sleep_to);
         get_bool(h, "sleep_wkend", &s.sleep_weekend);
+        get_int(h, "sleep_show", &s.sleep_show);
         get_str(h, "adb_key", s.adb_key, sizeof(s.adb_key));
         get_int(h, "adb_daily", &s.adb_daily);
         get_str(h, "watch", s.watch, sizeof(s.watch));
@@ -309,6 +312,7 @@ static esp_err_t store_unlocked(const settings_t *s)
     if (err == ESP_OK) err = nvs_set_i32(h, "sleep_from", s->sleep_from);
     if (err == ESP_OK) err = nvs_set_i32(h, "sleep_to", s->sleep_to);
     if (err == ESP_OK) err = nvs_set_u8(h, "sleep_wkend", s->sleep_weekend);
+    if (err == ESP_OK) err = nvs_set_i32(h, "sleep_show", s->sleep_show);
     if (err == ESP_OK) err = nvs_set_str(h, "adb_key", s->adb_key);
     if (err == ESP_OK) err = nvs_set_i32(h, "adb_daily", s->adb_daily);
     if (err == ESP_OK) err = nvs_set_str(h, "watch", s->watch);

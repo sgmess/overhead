@@ -86,7 +86,7 @@ bool backlight_update(bool alert, uint32_t idle_ms)
     if (preview) {
         level = s_preview;
     } else if (asleep) {
-        level = 0;
+        level = s->sleep_show != SLEEP_CLOCK ? 0 : backlight_night() ? s->dim_brightness : s->brightness;
     } else if (!alert && backlight_night()) {
         level = s->dim_brightness;
     }

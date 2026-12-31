@@ -272,6 +272,55 @@ bool watched(const aircraft_t *a, const settings_t *set, char *why, size_t n)
     return false;
 }
 
+// "280° 17G25 kt", "variable 3 kt" or "calm"
+static void fmt_wind(const weather_t *w, char *out, size_t n)
+{
+    char gust[12] = "";
+    if (w->gust_kt) snprintf(gust, sizeof(gust), "G%d", w->gust_kt);
+    if (w->wind_dir == WIND_CALM) {
+        strlcpy(out, "calm", n);
+    } else if (w->wind_dir == WIND_VARIABLE) {
+        snprintf(out, n, "variable %d%s kt", w->wind_kt, gust);
+    } else {
+        snprintf(out, n, "%03d\xC2\xB0 %d%s kt", w->wind_dir, w->wind_kt, gust);
+    }
+}
+
+// "runway 22", "landing 27, departing 09", or "" while it isn't known
+static void fmt_runway(const weather_t *w, char *out, size_t n)
+{
+    out[0] = '\0';
+    if (w->landing && w->landing == w->departing) {
+        snprintf(out, n, "runway %02d", w->landing);
+    } else if (w->landing && w->departing) {
+        snprintf(out, n, "landing %02d, departing %02d", w->landing, w->departing);
+    } else if (w->landing) {
+        snprintf(out, n, "landing %02d", w->landing);
+    } else if (w->departing) {
+        snprintf(out, n, "departing %02d", w->departing);
+    }
+}
+
+// "2 h old" when no newer report has come for a while (the fetches failing,
+// or the station not reporting), else "": METARs come half-hourly or hourly,
+// fetched every quarter of an hour
+static void fmt_wx_age(const weather_t *w, char *out, size_t n)
+{
+    out[0] = '\0';
+    const long age_min = w->obs ? (long)((time(NULL) - w->obs) / 60) : 0;
+    if (age_min < WEATHER_OLD_MIN) return;
+    if (age_min < 120) snprintf(out, n, "%ld min old", age_min);
+    else snprintf(out, n, "%ld h old", age_min / 60);
+}
+
+// part onto the end of line, after a bullet if there is something there
+static void add_part(char *line, size_t n, const char *part)
+{
+    if (!part[0]) return;
+    if (line[0]) strlcat(line, "  " LV_SYMBOL_BULLET "  ", n);
+    strlcat(line, part, n);
+}
+
 // The weather near the centre in two lines: "EGLL  280° 17 kt  9°" and
 // "Q1008  •  Landing 27, departing 09"; false when there is none to show
 bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2)
@@ -280,49 +329,35 @@ bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2)
     weather_get(&w);
     l1[0] = l2[0] = '\0';
     if (!w.valid || !settings()->show_weather) return false;
-    char wind[32];
-    if (w.wind_dir == WIND_CALM) {
-        strlcpy(wind, "calm", sizeof(wind));
-    } else {
-        char gust[12] = "";
-        if (w.gust_kt) snprintf(gust, sizeof(gust), "G%d", w.gust_kt);
-        if (w.wind_dir == WIND_VARIABLE) {
-            snprintf(wind, sizeof(wind), "variable %d%s kt", w.wind_kt, gust);
-        } else {
-            snprintf(wind, sizeof(wind), "%03d\xC2\xB0 %d%s kt", w.wind_dir, w.wind_kt, gust);
-        }
-    }
-    char temp[12] = "";
+    char wind[32], temp[12] = "", rwy[40], qnh[12] = "";
+    fmt_wind(&w, wind, sizeof(wind));
     if (w.has_temp) snprintf(temp, sizeof(temp), "  %d\xC2\xB0", w.temp_c);
     snprintf(l1, n1, "%s  %s%s", w.station, wind, temp);
-    char rwy[40] = "";
-    if (w.landing && w.landing == w.departing) {
-        snprintf(rwy, sizeof(rwy), "runway %02d", w.landing);
-    } else if (w.landing && w.departing) {
-        snprintf(rwy, sizeof(rwy), "landing %02d, departing %02d", w.landing, w.departing);
-    } else if (w.landing) {
-        snprintf(rwy, sizeof(rwy), "landing %02d", w.landing);
-    } else if (w.departing) {
-        snprintf(rwy, sizeof(rwy), "departing %02d", w.departing);
-    }
-    // Out of date when no newer report has come for a while (the fetches
-    // failing, or the station not reporting): METARs come half-hourly or
-    // hourly, fetched every quarter of an hour
-    const long age_min = w.obs ? (long)((time(NULL) - w.obs) / 60) : 0;
-    if (age_min >= WEATHER_OLD_MIN) {
-        if (age_min < 120) snprintf(l2, n2, "%ld min old", age_min);
-        else snprintf(l2, n2, "%ld h old", age_min / 60);
-    }
-    if (w.qnh) {
-        char q[12];
-        snprintf(q, sizeof(q), "Q%d", w.qnh);
-        if (l2[0]) strlcat(l2, "  " LV_SYMBOL_BULLET "  ", n2);
-        strlcat(l2, q, n2);
-    }
-    if (rwy[0]) {
-        if (l2[0]) strlcat(l2, "  " LV_SYMBOL_BULLET "  ", n2);
-        strlcat(l2, rwy, n2);
-    }
+    fmt_wx_age(&w, l2, n2);
+    if (w.qnh) snprintf(qnh, sizeof(qnh), "Q%d", w.qnh);
+    add_part(l2, n2, qnh);
+    fmt_runway(&w, rwy, sizeof(rwy));
+    add_part(l2, n2, rwy);
+    return true;
+}
+
+// The same for the clock: "EGLL   280° 17 kt   9°C   Q1008" and "Landing 27,
+// departing 09"
+bool fmt_clock_weather(char *l1, size_t n1, char *l2, size_t n2)
+{
+    weather_t w;
+    weather_get(&w);
+    l1[0] = l2[0] = '\0';
+    if (!w.valid || !settings()->show_weather) return false;
+    char wind[32], temp[14] = "", qnh[14] = "", rwy[40];
+    fmt_wind(&w, wind, sizeof(wind));
+    if (w.has_temp) snprintf(temp, sizeof(temp), "   %d\xC2\xB0" "C", w.temp_c);
+    if (w.qnh) snprintf(qnh, sizeof(qnh), "   Q%d", w.qnh);
+    snprintf(l1, n1, "%s   %s%s%s", w.station, wind, temp, qnh);
+    fmt_wx_age(&w, l2, n2);
+    fmt_runway(&w, rwy, sizeof(rwy));
+    if (!l2[0] && rwy[0]) rwy[0] -= 'a' - 'A'; // it starts the line
+    add_part(l2, n2, rwy);
     return true;
 }
 

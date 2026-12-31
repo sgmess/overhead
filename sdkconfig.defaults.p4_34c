@@ -30,3 +30,7 @@ CONFIG_ESP_HOSTED_SDIO_RX_Q_SIZE=12
 # and settings saves, and a task with its stack in PSRAM can't touch flash:
 # the OpenAIP map cache boot-looped here (October 2026).
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+
+# The split-flap clock's date and weather
+CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_FONT_MONTSERRAT_32=y

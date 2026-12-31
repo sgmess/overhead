@@ -55,6 +55,18 @@ int main(void)
     at(12, 12, 0);
     CHECK(!backlight_update(false, 1000), "a touch wakes it at the weekend too");
 
+    printf("The clock instead\n");
+    g_set.sleep_show = SLEEP_CLOCK;
+    CHECK(off_at(12, 12, 0) && g_level == 80, "asleep, but lit at %d", g_level);
+    g_set.dim_mode = 2;
+    g_set.dim_from = 22 * 60;
+    g_set.dim_to = 6 * 60;
+    g_set.dim_brightness = 5;
+    CHECK(off_at(12, 23, 0) && g_level == 5, "at the night level when it is night: %d", g_level);
+    g_set.sleep_show = SLEEP_OFF;
+    g_set.dim_mode = 0;
+    CHECK(off_at(12, 23, 0) && g_level == 0, "off again without it");
+
     printf("All weekend alone\n");
     g_set.sleep = false;
     CHECK(!off_at(11, 23, 30), "Friday 23:30: on");

@@ -100,6 +100,7 @@ static ui_t *s_ui;
 static lv_obj_t *s_root, *s_col, *s_msgbox;
 static lv_obj_t *s_dim_times, *s_sleep_times;
 static lv_obj_t *s_sleep_label, *s_sleep_hint; // "Screen off overnight", or weekday nights with the weekend
+static lv_obj_t *s_weekend_label;
 static lv_obj_t *s_filter_warn; // shown while the altitude limits cross
 // Brightness: the quick slider first, then the day and night levels it
 // moves, whichever is in use (pointers into s_ui)
@@ -153,7 +154,12 @@ static void show_dependent(void)
     lv_obj_set_hidden(s_dim_times, s_ui->edit.dim_mode != 2);
     lv_obj_set_hidden(s_sleep_times, !s_ui->edit.sleep);
     // The weekend is off all day, so the nights only matter on weekdays
-    lv_label_set_text(s_sleep_label, s_ui->edit.sleep_weekend ? "Screen off weekday nights" : "Screen off overnight");
+    const bool clock = s_ui->edit.sleep_show == SLEEP_CLOCK;
+    lv_label_set_text_fmt(s_sleep_label, "%s %s", clock ? "Clock" : "Screen off",
+                          s_ui->edit.sleep_weekend ? "weekday nights" : "overnight");
+    lv_label_set_text(s_weekend_label, clock ? "Clock all weekend" : "Screen off all weekend");
+    lv_label_set_text(s_sleep_hint, clock ? "The clock shows two minutes after the last touch; a touch brings the radar back."
+                                          : "Off two minutes after the last touch; a touch wakes it.");
     lv_obj_set_hidden(s_sleep_hint, !s_ui->edit.sleep && !s_ui->edit.sleep_weekend);
     // Without dimming, the quick slider is the one brightness there is
     lv_obj_set_hidden(s_day->row, s_ui->edit.dim_mode == 0);
@@ -713,6 +719,8 @@ static void build(void)
     static const char *const TRAIL_N[] = {"Off", "1 minute", "2 minutes", "5 minutes", "10 minutes"};
     static const int DIM_V[] = {0, 1, 2};
     static const char *const DIM_N[] = {"Never", "Sunset to sunrise", "Set times"};
+    static const int SLEEP_V[] = {SLEEP_OFF, SLEEP_CLOCK};
+    static const char *const SLEEP_N[] = {"Screen off", "Clock"};
     static const int CLOCK_V[] = {0, 1, 2};
     static const char *const CLOCK_N[] = {"UTC", "Local time", "Local and UTC"};
     static const int NM10_V[] = {5, 10, 20, 30, 50, 100};
@@ -778,8 +786,11 @@ static void build(void)
     lv_obj_set_style_pad_row(s_sleep_times, GAP, 0);
     add_choice_in(s_sleep_times, "From", &s_ui->edit.sleep_from, half_hours, hh_ptrs, 48, " min");
     add_choice_in(s_sleep_times, "Until", &s_ui->edit.sleep_to, half_hours, hh_ptrs, 48, " min");
-    add_switch("Screen off all weekend", &s_ui->edit.sleep_weekend);
-    s_sleep_hint = label(s_col, "Off two minutes after the last touch; a touch wakes it.", &F_HEAD, C_DIM);
+    s_weekend_label = add_switch("Screen off all weekend", &s_ui->edit.sleep_weekend);
+    add_choice("In those hours", &s_ui->edit.sleep_show, SLEEP_V, SLEEP_N, 2, "");
+    s_sleep_hint = label(s_col, "", &F_HEAD, C_DIM);
+    lv_label_set_long_mode(s_sleep_hint, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_sleep_hint, LV_PCT(100));
     add_choice("Clock", &s_ui->edit.clock, CLOCK_V, CLOCK_N, 3, "");
     add_timezone();
 #if BOARD_CAN_ROTATE

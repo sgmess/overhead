@@ -16,6 +16,7 @@
 #include "backlight.h"
 #include "board.h"
 #include "bsp/display.h"
+#include "clock_ui.h"
 #include "countries.h"
 #include "details.h"
 #include "esp_heap_caps.h"
@@ -328,6 +329,7 @@ void fmt_alt(const aircraft_t *a, char *out, size_t n);
 void fmt_look(const aircraft_t *a, const ac_screen_t *s, bool brief, char *out, size_t n);
 bool watched(const aircraft_t *a, const settings_t *set, char *why, size_t n);
 bool fmt_weather(char *l1, size_t n1, char *l2, size_t n2);
+bool fmt_clock_weather(char *l1, size_t n1, char *l2, size_t n2);
 void fmt_vs(const aircraft_t *a, char *out, size_t n);
 
 // card.c

@@ -53,6 +53,7 @@ typedef struct {
     bool sleep;         // backlight off from sleep_from to sleep_to, waking on a touch
     int sleep_from, sleep_to; // minutes after local midnight, 0..1439
     bool sleep_weekend; // backlight off all Saturday and Sunday too, waking on a touch
+    int sleep_show;     // in those hours: SLEEP_OFF, or SLEEP_CLOCK to show a clock instead
     char adb_key[65];   // AeroDataBox, direct; empty: no flight times or aircraft details
     int adb_daily;      // AeroDataBox credits to spend a day at most, ADB_DAILY_MIN..ADB_DAILY_MAX
     char watch[100];    // watchlist: types, registrations, callsigns or addresses, "A388, G-XLEA, RRR*"
@@ -62,6 +63,9 @@ typedef struct {
     char wx_station[5]; // ICAO code of the station; empty: the nearest
     bool show_rain;     // rain radar under the traffic, from LibreWXR
 } settings_t;
+
+#define SLEEP_OFF 0
+#define SLEEP_CLOCK 1
 
 #define ADB_DAILY_MIN 10
 #define ADB_DAILY_MAX 5000

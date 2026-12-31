@@ -61,7 +61,8 @@ point on a radar scope.
 - Brightness, with dimming from sunset to sunrise at the radar centre or
   between set times, and the screen fully off overnight or all weekend if
   wanted: a touch wakes it (and does nothing else), and it goes off again
-  two minutes later.
+  two minutes later. Or a split-flap clock in those hours instead, with the
+  date, the weather and the runway in use.
 - Traffic stats on the configuration page: today's aircraft seen, military,
   the busiest hour, the highest and fastest, the top airlines and types (by
   name, "Boeing 787-8 Dreamliner"), the rarest types here (with the latest of
@@ -192,7 +193,9 @@ public domain or MIT. The flag images in `main/ui/flags.bin` are from
 [Twemoji](https://github.com/jdecked/twemoji), Copyright 2019 Twitter, Inc
 and other contributors, licensed under
 [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/); they were scaled
-down for the screen. The airline logos in `main/ui/logos.bin` are trademarks of
+down for the screen. The clock's digits in `main/ui/digits.c` are from
+[Barlow](https://github.com/jpt/barlow), under the
+[SIL Open Font License](main/third_party/Barlow-OFL.txt). The airline logos in `main/ui/logos.bin` are trademarks of
 their airlines and are not covered by this licence. The licence covers this code only: aircraft data from
 adsb.fi and adsb.lol, routes from adsb.im, owners from adsbdb.com, photos
 from planespotters.net (each its photographer's), flight and aircraft details

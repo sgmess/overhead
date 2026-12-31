@@ -45,6 +45,16 @@ While it is off, a transparent layer over everything takes the waking touch,
 so it can't also select an aircraft or step the range. Alerts neither wake
 it nor chime meanwhile. The configuration page's sliders still preview.
 
+"In those hours" can show a split-flap clock instead (`main/ui/clock_ui.c`):
+the time, turning only the digits that change, the date, and the nearest
+station's weather with the runway in use, when the weather is on and there is
+a report. It is local time, or UTC if the radar's clock is UTC only. The
+backlight stays on, at the night level while dimmed. Everything else is as
+with the screen off: two minutes untouched, a touch brings the radar back,
+and no alerts. It is an LVGL screen of its own, so the radar isn't drawn
+under it, and its digits are filled from outlines once, the first time, into
+about 2 MB of PSRAM.
+
 ## Statistics
 
 The day's counts (`main/core/stats.c`) take each aircraft once by ICAO address,

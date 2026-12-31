@@ -369,10 +369,12 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
       <div><label for="sleep_from">From</label><input type="time" id="sleep_from"></div>
       <div><label for="sleep_to">Until</label><input type="time" id="sleep_to"></div>
     </div>
-    <label class="check"><input type="checkbox" id="sleep_weekend"> Screen off all weekend</label>
-    <p class="hint" id="sleep-hint">The backlight goes off two minutes after the screen was last touched. A touch turns it back
-      on, and does nothing else. Alerts don't wake it or chime while it's off. All weekend is Saturday and Sunday, local
-      time: with the nights too, it is off from Friday night until Monday morning.</p>
+    <label class="check"><input type="checkbox" id="sleep_weekend"> <span id="weekend-label">Screen off all weekend</span></label>
+    <div id="sleep-show-row"><label for="sleep_show">In those hours</label>
+    <select id="sleep_show"><option value="0">Screen off</option><option value="1">Clock: split-flap, with the date, weather and runway</option></select></div>
+    <p class="hint" id="sleep-hint"><span id="sleep-what"></span> two minutes after the screen was last touched. A touch
+      brings the radar back, and does nothing else. Alerts don't interrupt it or chime meanwhile. All weekend is Saturday and Sunday, local
+      time: with the nights too, that is from Friday night until Monday morning.</p>
 
     <label for="clock">Clock</label>
     <select id="clock">
@@ -445,7 +447,7 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
 <script>
 const $ = id => document.getElementById(id);
 const FIELDS = ['range_idx', 'max_labels', 'feed', 'fetch_s', 'rotation', 'batt_shutdown_mv', 'dim_mode', 'clock',
-                'trail_s', 'alert_nm10', 'alert_ft', 'filter_min_ft', 'filter_max_ft', 'adb_daily'];
+                'trail_s', 'alert_nm10', 'alert_ft', 'filter_min_ft', 'filter_max_ft', 'adb_daily', 'sleep_show'];
 const CHECKS = ['sleep', 'sleep_weekend', 'sweep', 'show_ground', 'batt_auto_off', 'show_airspace', 'show_airfields', 'show_military', 'show_route',
                 'alert', 'alert_sound', 'show_vector', 'emerg_alert', 'show_centrelines', 'watch_military', 'watch_new_type', 'show_weather', 'show_rain', 'card_look'];
 const SLIDERS = ['brightness', 'dim_brightness'];
@@ -534,7 +536,7 @@ function showStatus(j) {
     : o.state === 'loading' ? 'Loading from OpenAIP'
     : o.state === 'error' ? 'Failed: ' + o.detail
     : o.detail || 'Off']);
-  rows.push(['Screen', j.asleep ? 'Off; a touch wakes it' : j.dimmed ? 'Dimmed for the night' : 'On']);
+  rows.push(['Screen', j.asleep ? (j.settings.sleep_show ? 'Showing the clock; a touch brings the radar back' : 'Off; a touch wakes it') : j.dimmed ? 'Dimmed for the night' : 'On']);
   fillList($('status'), rows);
   showToday(j.stats);
   $('wifi').textContent = 'Connected to ' + j.settings.ssid + '.';
@@ -785,7 +787,11 @@ function showSleep() {
   $('sleep-times').classList.toggle('hidden', !$('sleep').checked);
   $('sleep-hint').classList.toggle('hidden', !$('sleep').checked && !$('sleep_weekend').checked);
   // The weekend is off all day, so the nights only matter on weekdays
-  $('sleep-label').textContent = $('sleep_weekend').checked ? 'Screen off weekday nights' : 'Screen off overnight';
+  const clock = +$('sleep_show').value === 1, what = clock ? 'Clock' : 'Screen off';
+  $('sleep-label').textContent = what + ($('sleep_weekend').checked ? ' weekday nights' : ' overnight');
+  $('weekend-label').textContent = what + ' all weekend';
+  $('sleep-show-row').classList.toggle('hidden', !$('sleep').checked && !$('sleep_weekend').checked);
+  $('sleep-what').textContent = clock ? 'The clock shows, at the brightness set above,' : 'The backlight goes off';
 }
 
 function showTz() {
@@ -955,6 +961,7 @@ $('batt_auto_off').onchange = e => { $('batt_shutdown_mv').disabled = !e.target.
 $('dim_mode').onchange = showDim;
 $('sleep').addEventListener('change', showSleep);
 $('sleep_weekend').addEventListener('change', showSleep);
+$('sleep_show').addEventListener('change', showSleep);
 $('tz-select').onchange = showTz;
 for (const id of SLIDERS) $(id).oninput = () => preview(id);
 $('lat').onchange = $('lon').onchange = placePin;

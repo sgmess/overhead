@@ -55,7 +55,7 @@ void radar_ui_select(const char *hex);
 void radar_ui_debug_emergency(const char *hex);
 
 // For development: 0 the scope, 1 the big view, 2 the list (round boards),
-// as swipes would.
+// as swipes would; 3 the clock, and again to turn its cards.
 void radar_ui_debug_view(int view);
 
 // For development: redraw the whole scope every frame, to time that.

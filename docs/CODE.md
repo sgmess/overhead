@@ -45,14 +45,15 @@ so a file can move between folders without its users changing.
 | `settings_ui.c` | The on-device settings screen |
 | `splash.c` | The start-up screen |
 | `backlight.c` | Brightness, night dimming by sun elevation or clock, sleep, the page's preview |
+| `clock_ui.c`, `flap.c`, `digits.c` | The split-flap clock shown instead of the screen off, the drawing of its cards, and the digits' outlines, built by `tools/` |
 | `flags.c`, `logos.c`, `flags.bin`, `logos.bin` | Country flags and airline logos, built by `tools/` |
 | `lvgl_mem.c` | LVGL's heap, in PSRAM |
 | **`main/device/`** | **The device itself** |
 | `settings.c` | Settings in NVS over the firmware defaults |
 | `battery.c` | Battery state, charge estimate, time left, low-voltage power-off |
 | `display_watch.c` | Restarts the device if the display stays frozen |
-| `main/third_party/` | stb_image, the decoder for the photos (JPEG) and rain radar tiles (PNG) |
-| `tools/` | `make_flags.py` and `make_logos.py`, which build `main/ui/flags.bin` and `main/ui/logos.bin`; `make_types.py`, which builds `main/core/types.c`; `bench.sh`, which times the display |
+| `main/third_party/` | stb_image, the decoder for the photos (JPEG) and rain radar tiles (PNG); the licence of the clock's font |
+| `tools/` | `make_flags.py` and `make_logos.py`, which build `main/ui/flags.bin` and `main/ui/logos.bin`; `make_types.py`, which builds `main/core/types.c`; `make_digits.py`, which builds `main/ui/digits.c`; `bench.sh`, which times the display |
 | `tests/host/` | Host tests of the firmware's logic, with stand-ins for ESP-IDF (`run.sh`) |
 | `docs/` | These documents: building, data sources, alerts and statistics, the Tab5, the code, and performance |
 | `web/flash/`, `.github/workflows/` | Web flasher page and the build, release and Pages workflow |

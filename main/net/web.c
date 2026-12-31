@@ -424,6 +424,7 @@ static esp_err_t on_state(httpd_req_t *req)
     cJSON_AddNumberToObject(set, "sleep_from", s->sleep_from);
     cJSON_AddNumberToObject(set, "sleep_to", s->sleep_to);
     cJSON_AddBoolToObject(set, "sleep_weekend", s->sleep_weekend);
+    cJSON_AddNumberToObject(set, "sleep_show", s->sleep_show);
     cJSON_AddBoolToObject(set, "has_adb_key", s->adb_key[0] != '\0'); // nor this one
     cJSON_AddNumberToObject(set, "adb_daily", s->adb_daily);
     cJSON_AddStringToObject(set, "watch", s->watch);
@@ -578,6 +579,7 @@ static esp_err_t on_settings(httpd_req_t *req)
     take_int(json, "sleep_from", &s.sleep_from);
     take_int(json, "sleep_to", &s.sleep_to);
     take_bool(json, "sleep_weekend", &s.sleep_weekend);
+    take_int(json, "sleep_show", &s.sleep_show);
     take_int(json, "adb_daily", &s.adb_daily);
     take_bool(json, "watch_military", &s.watch_military);
     take_bool(json, "watch_new_type", &s.watch_new_type);
@@ -734,8 +736,9 @@ static esp_err_t on_debug_bench(httpd_req_t *req)
     const int ms = atoi(ms_s) > 0 ? atoi(ms_s) : 5000;
     const bool settings_open = strcmp(what, "settings") == 0 || strcmp(what, "covered") == 0;
     const bool big = strcmp(what, "big") == 0;
-    if (!settings_open && !big && strcmp(what, "scope") != 0 && strcmp(what, "radar") != 0) {
-        return send_result(req, ESP_ERR_INVALID_ARG, "what: settings, scope, radar, big or covered");
+    const bool clock = strcmp(what, "clock") == 0; // its cards turning, once
+    if (!settings_open && !big && strcmp(what, "scope") != 0 && strcmp(what, "radar") != 0 && !clock) {
+        return send_result(req, ESP_ERR_INVALID_ARG, "what: settings, scope, radar, big, clock or covered");
     }
     board_lock();
     // As a touch would: untouched for a minute, the settings screen closes,
@@ -745,7 +748,7 @@ static esp_err_t on_debug_bench(httpd_req_t *req)
         settings_ui_open();
     } else {
         settings_ui_debug_close();
-        radar_ui_debug_view(big ? 1 : 0);
+        radar_ui_debug_view(clock ? 3 : big ? 1 : 0);
     }
     board_unlock();
     vTaskDelay(pdMS_TO_TICKS(500)); // drawn once first
@@ -753,6 +756,7 @@ static esp_err_t on_debug_bench(httpd_req_t *req)
     if (strcmp(what, "settings") == 0) settings_ui_debug_scroll_start();
     if (strcmp(what, "scope") == 0) radar_ui_debug_stress(true);
     bench_start();
+    if (clock) radar_ui_debug_view(3);
     board_unlock();
     vTaskDelay(pdMS_TO_TICKS(ms));
     bench_t b;
@@ -803,7 +807,7 @@ static esp_err_t on_debug_select(httpd_req_t *req)
     }
     board_lock();
     if (emerg[0]) radar_ui_debug_emergency(emerg[0] == '1' ? hex : NULL);
-    if (view[0]) radar_ui_debug_view(strcmp(view, "big") == 0 ? 1 : strcmp(view, "list") == 0 ? 2 : 0);
+    if (view[0]) radar_ui_debug_view(strcmp(view, "big") == 0 ? 1 : strcmp(view, "list") == 0 ? 2 : strcmp(view, "clock") == 0 ? 3 : 0);
     radar_ui_select(hex[0] ? hex : NULL);
     board_unlock();
     return send_result(req, ESP_OK, NULL);

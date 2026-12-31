@@ -462,8 +462,17 @@ void show_view(int view)
 }
 
 #if CONFIG_LV_USE_SNAPSHOT
+static bool s_force_clock; // for development: whatever the time
+static void update_backlight(void);
+
 void radar_ui_debug_view(int view)
 {
+    if (view == 3 && s_force_clock) {
+        clock_ui_debug_flip();
+        return;
+    }
+    s_force_clock = view == 3;
+    update_backlight();
     if (view >= 0 && view < VIEW_COUNT && view != s_view) show_view(view);
 }
 
@@ -506,14 +515,22 @@ static void on_alert_click(lv_event_t *e)
     if (i >= 0) select_aircraft(s_ac[i].hex);
 }
 
-// The level for now, and the shield over the screen while it is off
+// The level for now, and the shield over the screen while it is off or
+// showing the clock
 static void update_backlight(void)
 {
-    const bool asleep =
+    bool asleep =
         backlight_update(s_alert_n > 0 || s_emerg_n > 0 || s_watch_n > 0, lv_display_get_inactive_time(NULL));
+#if CONFIG_LV_USE_SNAPSHOT
+    asleep |= s_force_clock;
+    const bool clock = s_force_clock || (asleep && settings()->sleep_show == SLEEP_CLOCK);
+#else
+    const bool clock = asleep && settings()->sleep_show == SLEEP_CLOCK;
+#endif
     const bool woke = !asleep && !lv_obj_is_hidden(s_sleep_shield);
     lv_obj_set_hidden(s_sleep_shield, !asleep);
     if (woke) refresh(); // skipped while asleep: up to date before it shows
+    clock_ui_show(clock);
 }
 
 // A touch on the dark screen only wakes it: the shield takes it, so it
