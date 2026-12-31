@@ -436,6 +436,7 @@ static esp_err_t on_state(httpd_req_t *req)
     cJSON *o = cJSON_AddObjectToObject(json, "openaip");
     cJSON_AddStringToObject(o, "state", oa.state);
     cJSON_AddStringToObject(o, "detail", oa.detail);
+    cJSON_AddStringToObject(o, "key", oa.key);
     cJSON_AddStringToObject(o, "countries", oa.countries);
     cJSON_AddNumberToObject(o, "airspaces", oa.airspaces);
     cJSON_AddNumberToObject(o, "airfields", oa.airfields);
@@ -1033,6 +1034,13 @@ static esp_err_t on_ota_status(httpd_req_t *req)
     return send_json(req, json);
 }
 
+// The page's "Check the key": the answer comes in /api/state's openaip.key
+static esp_err_t on_openaip_check(httpd_req_t *req)
+{
+    openaip_check();
+    return send_result(req, ESP_OK, NULL);
+}
+
 static esp_err_t on_ota_check(httpd_req_t *req)
 {
     esp_err_t err = ota_check();
@@ -1106,6 +1114,7 @@ void web_start(void)
 #endif
         {.uri = "/api/defaults", .method = HTTP_POST, .handler = on_defaults},
         {.uri = "/api/ota", .method = HTTP_GET, .handler = on_ota_status},
+        {.uri = "/api/openaip/check", .method = HTTP_POST, .handler = on_openaip_check},
         {.uri = "/api/ota/check", .method = HTTP_POST, .handler = on_ota_check},
         {.uri = "/api/ota/install", .method = HTTP_POST, .handler = on_ota_install},
     };

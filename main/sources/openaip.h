@@ -54,6 +54,9 @@ void aero_map_free(aero_map_t *map);
 // fetched again only when it is a day old.
 void openaip_start(void);
 
+// Ask OpenAIP again now, for the status to say whether it takes the key
+void openaip_check(void);
+
 // The key, countries, layers or centre changed: fetch again, or drop the
 // map if there is now nothing to fetch.
 void openaip_restart(void);
@@ -61,6 +64,10 @@ void openaip_restart(void);
 typedef struct {
     const char *state; // "off", "loading", "ok" or "error"
     const char *detail;
+    // "none", "checking", "ok", "rejected", or "unknown" when OpenAIP
+    // couldn't be asked. Apart from state: a kept map stays "ok" for a
+    // rejected key, but only gets older.
+    const char *key;
     const char *countries; // ISO codes fetched, e.g. "GB"
     int airspaces, airfields;
     int age_s; // since the last successful fetch; -1 before one

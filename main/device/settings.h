@@ -26,7 +26,7 @@ typedef struct {
     int batt_shutdown_mv;
     int rotation;       // degrees, 0, 90 or 270; only the Tab5 can rotate
     char openaip_key[65]; // empty: no airspace or airfields
-    char openaip_countries[12]; // ISO codes, "FR,CH"; empty: the nearest airfield's
+    char openaip_countries[12]; // ISO codes, "FR,CH"; empty: the nearest weather station's
     bool show_airspace;
     bool show_airfields;
     int brightness;     // backlight percent, 5..100

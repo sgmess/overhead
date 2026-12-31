@@ -44,6 +44,10 @@ footer{margin-top:22px;text-align:center;font-size:13px;color:var(--dim)}
 footer button{background:none;border:0;color:var(--dim);text-decoration:underline;padding:4px}
 .leaflet-container{background:#0b1a13}
 .pw{display:flex;gap:8px}
+.pw .ghost{white-space:nowrap}
+.hint.bad{color:var(--bad);font-weight:600}
+.hint.good{color:var(--accent)}
+.alert{margin:0 0 16px;padding:12px 14px;border:1px solid var(--bad);border-radius:10px;color:var(--bad);font-size:15px}
 a{color:var(--accent)}
 .bars{display:flex;align-items:flex-end;gap:2px;height:64px;margin-top:14px}
 .bars i{flex:1;min-height:1px;background:var(--accent);opacity:.75;border-radius:2px 2px 0 0}
@@ -82,6 +86,9 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
 </head>
 <body>
 <header><div class="scope" aria-hidden="true"></div><div><h1>Overhead</h1><p id="sub">Live ADS-B radar &middot; settings</p></div></header>
+
+<div class="alert hidden" id="key-alert" role="alert">OpenAIP rejected its API key, so the airspace and airfields
+  <span id="key-alert-what"></span>. <a href="#openaip_key">Enter a new key</a></div>
 
 <main class="cols">
 <section class="card">
@@ -258,13 +265,14 @@ h3{margin:18px 0 0;font-size:11px;font-weight:600;letter-spacing:1.2px;text-tran
     <label for="openaip_key">OpenAIP API key</label>
     <div class="pw">
       <input id="openaip_key" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button type="button" id="check-key" class="ghost">Check key</button>
       <button type="button" id="clear-key" class="ghost">Remove</button>
     </div>
     <p class="hint" id="key-state"></p>
     <label for="openaip_countries">Countries</label>
     <input id="openaip_countries" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false">
-    <p class="hint">OpenAIP data is fetched a country at a time. Left empty, it's the country of the airfield
-      nearest the centre; near a border, list the neighbours as well, e.g. FR,CH.</p>
+    <p class="hint">OpenAIP data is fetched a country at a time. Left empty, it's the country of the weather
+      station nearest the centre; near a border, list the neighbours as well, e.g. FR,CH.</p>
     <p class="hint" id="oaip-state"></p>
     <div class="legend" aria-label="Airspace colours">
       <span><i style="border-color:#4d8fe0"></i>CTR, ATZ, MATZ</span>
@@ -640,18 +648,35 @@ function showToday(st) {
 }
 
 function ago(s) {
-  return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' minutes ago' : Math.round(s / 3600) + ' hours ago';
+  return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' minutes ago'
+    : s < 172800 ? Math.round(s / 3600) + ' hours ago' : Math.round(s / 86400) + ' days ago';
 }
 
 function showOpenaip(j) {
   const o = j.openaip;
-  $('key-state').textContent = keyCleared ? 'The key will be removed when you save.'
-    : j.settings.has_openaip_key ? 'A key is saved. Type a new one to replace it.' : 'No key saved.';
+  const has = j.settings.has_openaip_key, bad = has && o.key === 'rejected';
+  const ks = $('key-state');
+  ks.textContent = keyCleared ? 'The key will be removed when you save.'
+    : !has ? 'No key saved.'
+    : bad ? '\u2715 OpenAIP rejected this key. Check it, or create a new one, on openaip.net under your profile\u2019s API clients, then enter it here and save.'
+    : o.key === 'ok' ? '\u2713 Key working. Type a new one to replace it.'
+    : o.key === 'checking' ? 'Checking the key with OpenAIP\u2026'
+    : o.key === 'unknown' ? 'OpenAIP couldn\u2019t check the key just now' + (o.detail ? ': ' + o.detail : '') + '.'
+    : 'A key is saved. Type a new one to replace it.';
+  ks.classList.toggle('bad', bad && !keyCleared);
+  ks.classList.toggle('good', has && o.key === 'ok' && !keyCleared);
+  $('check-key').classList.toggle('hidden', !has || keyCleared);
+  $('check-key').disabled = o.key === 'checking';
+  $('key-alert').classList.toggle('hidden', !bad);
+  $('key-alert-what').textContent = o.state === 'ok' ? 'on the radar are from ' + ago(o.age_s) + ' and can\u2019t be updated'
+    : 'can\u2019t be loaded';
   $('openaip_key').placeholder = j.settings.has_openaip_key && !keyCleared ? 'Saved' : '';
   $('openaip_countries').placeholder = 'Automatic' + (o.countries ? ' (' + o.countries + ')' : '');
+  $('oaip-state').classList.toggle('bad', o.state === 'error' || (o.state === 'ok' && o.age_s > 2 * 86400));
   $('oaip-state').textContent =
     o.state === 'ok' ? 'Loaded ' + o.airspaces + ' airspaces and ' + o.airfields + ' airfields (' +
-      o.countries + ') ' + ago(o.age_s) + '.'
+      o.countries + ') ' + ago(o.age_s) + '.' +
+      (o.age_s > 2 * 86400 ? ' Out of date: they should be refreshed daily' + (o.detail ? ' (' + o.detail + ')' : '') + '.' : '')
     : o.state === 'loading' ? 'Loading from OpenAIP, which takes a minute or two…'
     : o.state === 'error' ? 'Last attempt failed: ' + o.detail + '.'
     : j.settings.has_openaip_key ? o.detail + '.' : '';
@@ -916,6 +941,23 @@ $('sleep_weekend').addEventListener('change', showSleep);
 $('tz-select').onchange = showTz;
 for (const id of SLIDERS) $(id).oninput = () => preview(id);
 $('lat').onchange = $('lon').onchange = placePin;
+// The key saved on the device, not one typed and not saved yet
+$('check-key').onclick = async () => {
+  if ($('openaip_key').value.trim()) {
+    $('key-state').textContent = 'Save first: a new key is checked as it is saved.';
+    return;
+  }
+  try {
+    await api('/api/openaip/check', {});
+    for (let i = 0; i < 30; i++) {
+      const j = await api('/api/state');
+      showOpenaip(j);
+      if (j.openaip.key !== 'checking') break;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  } catch (err) { $('key-state').textContent = err.message; }
+};
+
 $('clear-key').onclick = () => {
   $('openaip_key').value = '';
   $('openaip_key').placeholder = '';

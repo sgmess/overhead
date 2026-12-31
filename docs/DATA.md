@@ -131,9 +131,18 @@ The data is fetched a country at a time and trimmed to the range, because
 OpenAIP's area queries time out (HTTP 408) unless they fill a whole page.
 Measured 2026-10-07: GB is 800 airspaces and 415 airfields in 6 pages, which
 takes about 75 s with the 10 s gaps its rate limiter needs. It runs in its
-own task, so the traffic keeps updating, and again daily. The country is the
-nearest airfield's unless the page lists some (for a centre near a border,
-say `FR,CH`).
+own task, so the traffic keeps updating, and again daily. The country is that
+of the weather station nearest the centre, from aviationweather.gov, unless
+the page lists some (for a centre near a border, say `FR,CH`). It was
+OpenAIP's nearest airfield until the firewall in front of its API began to
+answer any search by place (`pos`, `bbox`) with a 403 web page, some time
+between 23 October and 31 December 2026.
+
+The page says whether OpenAIP takes the key, with a banner when it doesn't.
+Only a refusal in OpenAIP's own JSON counts (404 for an unknown key): the
+firewall's 403 says nothing of the key, and is tried again after 10 minutes.
+A key is checked when it is entered, at boot, and by the page's Check key
+button, which costs one small request.
 
 So that this minute and a half isn't spent at every boot, each fetched map
 is kept in the `aipcache` partition (185 KB for GB at 107 NM) and drawn from

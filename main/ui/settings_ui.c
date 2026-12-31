@@ -269,7 +269,9 @@ static void update_status(void)
 
     openaip_status_t o;
     openaip_get_status(&o);
-    if (strcmp(o.state, "ok") == 0) {
+    if (strcmp(o.key, "rejected") == 0) {
+        snprintf(buf, sizeof(buf), "OpenAIP rejected the key; set one on the web page");
+    } else if (strcmp(o.state, "ok") == 0) {
         snprintf(buf, sizeof(buf), "%d airspaces, %d airfields (%s)", o.airspaces, o.airfields, o.countries);
     } else if (strcmp(o.state, "loading") == 0) {
         snprintf(buf, sizeof(buf), "Loading from OpenAIP");

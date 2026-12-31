@@ -93,6 +93,9 @@ typedef struct {
 static int64_t s_updated_us; // last success, or when the cache was read; 0 before
 static time_t s_fetched;     // when the map shown was fetched, if the clock was set; 0 if not
 static const char *s_state = "off";
+static const char *volatile s_key = "none"; // see openaip_status_t
+static char s_checked[65];       // the key OpenAIP last took or rejected
+static volatile bool s_recheck;  // asked for, by openaip_check()
 static char s_detail[80];
 static char s_countries[MAX_COUNTRIES * 3]; // as last fetched, e.g. "GB" or "FR,CH"
 static int s_airspaces, s_airfields;
@@ -138,6 +141,7 @@ static void sleep_s(int seconds)
 static bool configured(const settings_t *s)
 {
     if (s->openaip_key[0] && (s->show_airspace || s->show_airfields)) return true;
+    s_key = "none";
     strlcpy(s_detail, s->openaip_key[0] ? "Both layers are off" : "No API key", sizeof(s_detail));
     return false;
 }
@@ -202,11 +206,23 @@ static cJSON *get_list(session_t *ss, const char *url)
     }
     if (err != ESP_OK) {
         snprintf(s_detail, sizeof(s_detail), "Couldn't reach OpenAIP (%s)", esp_err_to_name(err));
+        s_key = "unknown";
         return NULL;
     }
-    // An unknown key gets 404 "Failed to load user permissions", not 401
+    // An unknown key gets 404 "Failed to load user permissions", not 401. In
+    // JSON: the firewall in front of the service answers 403 too, with a web
+    // page, to requests it doesn't like, and that says nothing of the key.
+    const bool json = !b->overflow && b->len && b->data[0] == '{';
+    if (status == 403 && !json) {
+        snprintf(s_detail, sizeof(s_detail), "OpenAIP's firewall blocked the request (HTTP 403)");
+        s_key = "unknown";
+        ESP_LOGW(TAG, "blocked: %s", url);
+        return NULL;
+    }
     if (status == 401 || status == 403 || status == 404) {
         snprintf(s_detail, sizeof(s_detail), "API key not accepted (HTTP %d)", status);
+        s_key = "rejected";
+        if (json) ESP_LOGW(TAG, "%.200s", b->data);
         ss->rejected = true;
         return NULL;
     }
@@ -214,15 +230,18 @@ static cJSON *get_list(session_t *ss, const char *url)
         snprintf(s_detail, sizeof(s_detail), b->overflow ? "Response too large" : "OpenAIP answered HTTP %d",
                  status);
         // Its error bodies are JSON with a "message" saying what it didn't like
-        if (!b->overflow && b->len && b->data[0] == '{') ESP_LOGW(TAG, "%s: %.300s", url, b->data);
+        if (status != 200) s_key = "unknown";
+        if (json) ESP_LOGW(TAG, "%s: %.300s", url, b->data);
         return NULL;
     }
     cJSON *root = cJSON_ParseWithLength(b->data, b->len);
     if (!cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(root, "items"))) {
         snprintf(s_detail, sizeof(s_detail), "Unexpected response from OpenAIP");
+        s_key = "unknown";
         cJSON_Delete(root);
         return NULL;
     }
+    s_key = "ok";
     return root;
 }
 
@@ -370,28 +389,112 @@ static bool fetch_country(session_t *ss, builder_t *bld, const char *what, const
     return true;
 }
 
-// The country of the airfield nearest the centre. A distance query that
-// fills its one-item page comes back quickly, unlike a complete one.
-static bool find_country(session_t *ss, double lat, double lon, char *cc, size_t n)
+// The two-letter country ending a weather station's name, "London/Heathrow
+// Intl, EN, GB", into cc
+static bool station_country(const cJSON *station, char cc[3])
 {
-    char url[160];
-    snprintf(url, sizeof(url), API "/airports?pos=%.4f,%.4f&dist=150000&limit=1&fields=country", lat, lon);
-    cJSON *root = get_list(ss, url);
-    if (!root) return false;
-    const cJSON *item = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(root, "items"), 0);
-    const cJSON *c = cJSON_GetObjectItemCaseSensitive(item, "country");
-    if (cJSON_IsArray(c)) c = cJSON_GetArrayItem(c, 0);
-    bool ok = cJSON_IsString(c) && strlen(c->valuestring) == 2;
-    if (ok) {
-        strlcpy(cc, c->valuestring, n);
-    } else {
-        snprintf(s_detail, sizeof(s_detail), "No airfield nearby to tell the country; set it in the settings");
-    }
-    cJSON_Delete(root);
-    return ok;
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(station, "name");
+    const char *p = cJSON_IsString(name) ? strrchr(name->valuestring, ',') : NULL;
+    if (!p) return false;
+    p += strspn(p, ", ");
+    if (strlen(p) != 2 || p[0] < 'A' || p[0] > 'Z' || p[1] < 'A' || p[1] > 'Z') return false;
+    memcpy(cc, p, 3);
+    return true;
 }
 
-static aero_map_t *fetch(const settings_t *s, bool *rejected)
+// The country of the weather station nearest the centre, looking further out
+// if none is near. From aviationweather.gov, as weather.c's reports: OpenAIP's
+// firewall has blocked its searches by place (pos, bbox) since late 2026.
+static bool find_country(double lat, double lon, char cc[3])
+{
+    static const double REACH[] = {0.4, 1.2, 4}; // degrees of latitude
+    const double coslat = fmax(cos(lat * M_PI / 180), 0.2);
+    bool found = false;
+    buf_t buf = {0};
+    for (size_t i = 0; i < sizeof(REACH) / sizeof(REACH[0]) && !found; i++) {
+        char url[160];
+        snprintf(url, sizeof(url), "https://aviationweather.gov/api/data/metar?bbox=%.3f,%.3f,%.3f,%.3f&format=json",
+                 lat - REACH[i], lon - REACH[i] / coslat, lat + REACH[i], lon + REACH[i] / coslat);
+        esp_http_client_config_t cfg = {
+            .url = url,
+            .event_handler = on_http_event,
+            .user_data = &buf,
+            .crt_bundle_attach = esp_crt_bundle_attach,
+            .timeout_ms = 15000,
+            .user_agent = "overhead-radar/1.0 (+https://github.com/sgmess/overhead)",
+        };
+        buf.len = 0;
+        buf.overflow = false;
+        esp_http_client_handle_t c = esp_http_client_init(&cfg);
+        const esp_err_t err = c ? esp_http_client_perform(c) : ESP_ERR_NO_MEM;
+        const int status = c ? esp_http_client_get_status_code(c) : 0;
+        if (c) esp_http_client_cleanup(c);
+        if (err == ESP_OK && status == 204) continue; // no station there
+        if (err != ESP_OK || status != 200 || buf.overflow) {
+            snprintf(s_detail, sizeof(s_detail), "Couldn't look up the country; it can be set in the settings");
+            free(buf.data);
+            return false;
+        }
+        cJSON *root = cJSON_ParseWithLength(buf.data, buf.len);
+        double best = INFINITY;
+        const cJSON *st;
+        cJSON_ArrayForEach(st, root) {
+            const cJSON *la = cJSON_GetObjectItemCaseSensitive(st, "lat");
+            const cJSON *lo = cJSON_GetObjectItemCaseSensitive(st, "lon");
+            char at[3];
+            if (!cJSON_IsNumber(la) || !cJSON_IsNumber(lo) || !station_country(st, at)) continue;
+            const double d = hypot(la->valuedouble - lat, lon_diff(lo->valuedouble, lon) * coslat);
+            if (d < best) {
+                best = d;
+                memcpy(cc, at, 3);
+                found = true;
+            }
+        }
+        cJSON_Delete(root);
+    }
+    free(buf.data);
+    if (!found) snprintf(s_detail, sizeof(s_detail), "No airfield nearby to tell the country; set it in the settings");
+    return found;
+}
+
+static esp_http_client_handle_t new_client(session_t *ss, const char *key)
+{
+    esp_http_client_config_t cfg = {
+        .url = API,
+        .event_handler = on_http_event,
+        .user_data = &ss->buf,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .timeout_ms = 30000,
+        .buffer_size = 4096,
+        .keep_alive_enable = true,
+        .user_agent = "overhead-radar/1.0 (ESP32-P4)",
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (c) {
+        esp_http_client_set_header(c, "x-openaip-api-key", key);
+        esp_http_client_set_header(c, "Accept", "application/json");
+    }
+    return c;
+}
+
+// Whether OpenAIP takes key, into s_key, by the smallest request there is:
+// for a key entered, or a check asked for, while the map is too new to fetch
+static void check_key(const char *key)
+{
+    s_key = "checking";
+    session_t ss = {.first = true};
+    ss.client = new_client(&ss, key);
+    cJSON *root = ss.client ? get_list(&ss, API "/airports?country=GB&limit=1&fields=type") : NULL;
+    if (!ss.client) s_key = "unknown";
+    if (root || ss.rejected) strlcpy(s_checked, key, sizeof(s_checked));
+    ESP_LOGI(TAG, "key: %s", s_key);
+    cJSON_Delete(root);
+    if (ss.client) esp_http_client_cleanup(ss.client);
+    free(ss.buf.data);
+}
+
+// known: the countries found for this centre before, or ""
+static aero_map_t *fetch(const settings_t *s, const char *known, bool *rejected)
 {
     // The types wanted, as repeated query parameters
     char spaces_q[160] = "&fields=type,geometry", fields_q[160] = "&fields=name,icaoCode,type,geometry,runways";
@@ -409,27 +512,16 @@ static aero_map_t *fetch(const settings_t *s, bool *rejected)
         .coslat0 = cos(s->lat * M_PI / 180.0),
         .map = heap_caps_calloc(1, sizeof(aero_map_t), MALLOC_CAP_SPIRAM),
     };
-    esp_http_client_config_t cfg = {
-        .url = API,
-        .event_handler = on_http_event,
-        .user_data = &ss.buf,
-        .crt_bundle_attach = esp_crt_bundle_attach,
-        .timeout_ms = 30000,
-        .buffer_size = 4096,
-        .keep_alive_enable = true,
-        .user_agent = "overhead-radar/1.0 (ESP32-P4)",
-    };
-    ss.client = bld.map ? esp_http_client_init(&cfg) : NULL;
+    ss.client = bld.map ? new_client(&ss, s->openaip_key) : NULL;
     bool ok = ss.client != NULL;
     if (!ok) snprintf(s_detail, sizeof(s_detail), "Out of memory");
     if (ok) {
-        esp_http_client_set_header(ss.client, "x-openaip-api-key", s->openaip_key);
-        esp_http_client_set_header(ss.client, "Accept", "application/json");
-
-        // The countries set in the settings, or the nearest airfield's
+        // The countries set in the settings, or those found before, or the
+        // nearest weather station's
         char list[sizeof(s->openaip_countries)];
         strlcpy(list, s->openaip_countries, sizeof(list));
-        if (!list[0]) ok = find_country(&ss, s->lat, s->lon, list, sizeof(list));
+        if (!list[0]) strlcpy(list, known, sizeof(list));
+        if (!list[0]) ok = find_country(s->lat, s->lon, list);
         if (ok) strlcpy(s_countries, list, sizeof(s_countries));
 
         char *save = NULL;
@@ -442,6 +534,7 @@ static aero_map_t *fetch(const settings_t *s, bool *rejected)
         esp_http_client_cleanup(ss.client);
     }
     *rejected = ss.rejected;
+    if (ok || ss.rejected) strlcpy(s_checked, s->openaip_key, sizeof(s_checked));
     free(ss.buf.data);
     if (!ok) {
         aero_map_free(bld.map);
@@ -650,6 +743,10 @@ static void openaip_task(void *arg)
             for (int i = 0; i < 30 && !clock_set(); i++) vTaskDelay(pdMS_TO_TICKS(1000));
             const int64_t age = clock_set() && hdr.fetched ? time(NULL) - hdr.fetched : -1;
             if (age >= 0 && age < REFRESH_S) {
+                if (s_recheck || strcmp(s_checked, s->openaip_key) != 0) {
+                    s_recheck = false;
+                    check_key(s->openaip_key);
+                }
                 sleep_s(REFRESH_S - (int)age);
                 continue;
             }
@@ -664,7 +761,9 @@ static void openaip_task(void *arg)
         while (!net_wait_connected(60000)) {
         }
         bool rejected = false;
-        aero_map_t *map = fetch(s, &rejected);
+        s_recheck = false; // this is one
+        s_key = "checking";
+        aero_map_t *map = fetch(s, cached ? hdr.countries : "", &rejected);
         if (!map) {
             ESP_LOGW(TAG, "%s", s_detail);
             // A cached map stays up, and stays "ok": it is still right
@@ -705,8 +804,19 @@ void openaip_start(void)
     }
 }
 
+void openaip_check(void)
+{
+    if (!s_task || strcmp(s_key, "none") == 0) return;
+    s_recheck = true;
+    s_key = "checking";
+    xTaskNotifyGive(s_task);
+}
+
 void openaip_restart(void)
 {
+    // A new key: nothing is known of it, whatever became of the last. From
+    // the settings task, the only one that changes settings().
+    if (settings()->openaip_key[0] && strcmp(settings()->openaip_key, s_checked) != 0) s_key = "checking";
     if (s_task) xTaskNotifyGive(s_task);
 }
 
@@ -715,6 +825,7 @@ void openaip_get_status(openaip_status_t *out)
     *out = (openaip_status_t){
         .state = s_state,
         .detail = s_detail,
+        .key = s_key,
         .countries = s_countries,
         .airspaces = s_airspaces,
         .airfields = s_airfields,
