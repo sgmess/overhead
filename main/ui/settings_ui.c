@@ -593,6 +593,46 @@ static lv_obj_t *add_switch(const char *text, bool *field)
     return lv_obj_get_child(r, 0);
 }
 
+static int text_width(const char *text)
+{
+    lv_point_t size;
+    lv_text_get_size(&size, text, &F_ROW, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
+}
+
+// LVGL draws a long choice on under the arrow. In the closed box, leave off
+// what is in brackets, then the last of a list of places, until it fits; the
+// open list has it all.
+static void fit_choice(lv_obj_t *dd)
+{
+    const int room = lv_obj_get_content_width(dd) - text_width(LV_SYMBOL_DOWN) - GAP;
+    if (room <= 0) return; // hidden, so not laid out
+    char text[64];
+    lv_dropdown_get_selected_str(dd, text, sizeof(text));
+    bool cut = false;
+    while (text_width(text) > room) {
+        char *end = strstr(text, " (");
+        if (!end) end = strrchr(text, ',');
+        if (!end || end == text) break;
+        *end = '\0';
+        cut = true;
+    }
+    lv_dropdown_set_text(dd, cut ? text : NULL); // NULL: the choice itself
+}
+
+static void on_choice_fit(lv_event_t *e)
+{
+    fit_choice(lv_event_get_target(e));
+}
+
+// For every dropdown once the screen is laid out: LVGL has sized most of
+// them before a handler for that could be added
+static lv_obj_tree_walk_res_t fit_each(lv_obj_t *obj, void *arg)
+{
+    if (lv_obj_check_type(obj, &lv_dropdown_class)) fit_choice(obj);
+    return LV_OBJ_TREE_WALK_NEXT;
+}
+
 static lv_obj_t *dropdown(lv_obj_t *parent, const char *options, int selected, bind_t *b)
 {
     lv_obj_t *dd = lv_dropdown_create(parent);
@@ -602,6 +642,7 @@ static lv_obj_t *dropdown(lv_obj_t *parent, const char *options, int selected, b
     lv_dropdown_set_selected(dd, selected);
     lv_obj_t *list = lv_dropdown_get_list(dd);
     lv_obj_set_style_text_font(list, &F_ROW, 0);
+    lv_obj_add_event_cb(dd, on_choice_fit, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(dd, on_choice, LV_EVENT_VALUE_CHANGED, b);
     return dd;
 }
@@ -987,6 +1028,8 @@ void settings_ui_open(void)
 
     build();
     s_idle_timer = lv_timer_create(on_idle, 1000, NULL);
+    lv_obj_update_layout(s_root);
+    lv_obj_tree_walk(s_root, fit_each, NULL);
 }
 
 #if CONFIG_LV_USE_SNAPSHOT
