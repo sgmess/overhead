@@ -86,6 +86,8 @@ feed's details are shown as before.
 
 ## Weather
 
+<img src="images/page-weather.png" width="420" alt="The configuration page's map layers and weather: the OpenAIP key checked, the station and its METAR, and the rain radar">
+
 `main/sources/weather.c` fetches the METAR from
 [aviationweather.gov](https://aviationweather.gov)'s API every 15 minutes,
 and at once when the station or the centre changes: the station set on the

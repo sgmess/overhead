@@ -55,7 +55,11 @@ and no alerts. It is an LVGL screen of its own, so the radar isn't drawn
 under it, and its digits are filled from outlines once, the first time, into
 about 2 MB of PSRAM.
 
+![The split-flap clock on the Tab5](images/clock.png)
+
 ## Statistics
+
+<img src="images/page-today.png" width="420" alt="The configuration page's status and the day's statistics: counts by hour, top airlines and types, and the aircraft that came overhead">
 
 The day's counts (`main/core/stats.c`) take each aircraft once by ICAO address,
 in a table in PSRAM, if it comes within the radar's range; an hour's bar is

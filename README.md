@@ -12,6 +12,20 @@ A small, single-screen ADS-B radar for ESP32-P4 touch displays. It joins
 WiFi, polls a free online ADS-B feed, and plots the aircraft around a fixed
 point on a radar scope.
 
+![The radar on the Tab5: aircraft with their callsigns, altitudes and trails over airspace, airfields and rain, and the list of the nearest](docs/images/radar.png)
+
+| | |
+| --- | --- |
+| ![An aircraft's card, above the list](docs/images/card.png) | ![The big view of the nearest aircraft](docs/images/big-view.png) |
+| A tapped aircraft's card | The big view, here without its photo |
+| ![The split-flap clock with the date, weather and runway](docs/images/clock.png) | ![The display settings on the device](docs/images/settings.png) |
+| The clock, in place of the screen off | Settings on the device |
+
+These are from a Tab5 centred on London Heathrow. There are
+pictures of the configuration page with
+[the statistics](docs/ALERTS-AND-STATS.md#statistics) and
+[the weather](docs/DATA.md#weather).
+
 | Board | `OVERHEAD_BOARD` | Panel |
 | --- | --- | --- |
 | ESP32-P4-WIFI6-Touch-LCD-3.4C | `p4_34c` (default) | 800x800 MIPI DSI, WiFi via ESP32-C6 |
